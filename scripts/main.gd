@@ -690,6 +690,9 @@ func _physics_process(delta: float) -> void:
                 weapon_bolt.position.x = 0.0
             _update_ammo_ui()
 
+    if weapon_bolt != null and not is_reloading:
+        weapon_bolt.position.x = move_toward(weapon_bolt.position.x, 0.0, delta * 0.7)
+
     if camera != null:
         camera.fov = lerpf(camera.fov, 55.0 if is_aiming else 78.0, delta * 9.0)
         camera.rotation.x = pitch + recoil_pitch

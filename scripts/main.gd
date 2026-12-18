@@ -566,6 +566,15 @@ func _physics_process(delta: float) -> void:
             _clear_alarm()
 
     _update_workers(delta)
+    if player_bleeding > 0.0:
+        player_blood = maxf(0.0, player_blood - player_bleeding * delta)
+        player_health = maxf(0.0, player_health - player_bleeding * delta * 0.12)
+        player_pain = maxf(0.0, player_pain - delta * 0.7)
+        if health_label != null:
+            health_label.text = "ЗДОРОВЬЕ %d / 100 | КРОВЬ %d%%" % [int(player_health), int(player_blood)]
+        if health_bar != null:
+            health_bar.value = player_health
+        _refresh_injury_panel()
 
     fire_cooldown = maxf(0.0, fire_cooldown - delta)
     recoil_pitch = move_toward(recoil_pitch, 0.0, delta * 1.8)
@@ -1023,8 +1032,8 @@ func _use_medkit() -> void:
         data["health"] = minf(100.0, float(data.get("health",100.0)) + 25.0)
         data["consciousness"] = minf(100.0, float(data.get("consciousness",100.0)) + 12.0)
         data["pain"] = maxf(0.0, float(data.get("pain",0.0)) - 35.0)
-        data["downed"] = false if float(data["health"]) > 0.0 and float(data["consciousness"]) > 0.0 else data["downed"]
-        if not bool(data["downed"]):
+        if not bool(data.get("ragdolled", false)) and float(data["health"]) > 0.0 and float(data["consciousness"]) > 0.0:
+            data["downed"] = false
             data["state"] = "work"
             data["target"] = data["home"]
         worker_data[key] = data

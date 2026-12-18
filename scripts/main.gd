@@ -109,6 +109,46 @@ func _cycle_weapon() -> void:
         status_label.text = "АРСЕНАЛ | " + weapon_names[weapon_index]
 
 
+func _make_outer_site_zones() -> void:
+    # Compact extensions keep the site playable rather than adding empty acreage.
+    _building("MaintenanceGarage", Vector3(39, 0, 8), Vector3(10, 4.2, 9), Color(0.42, 0.48, 0.47))
+    _static_box("GarageDoor", Vector3(39, 1.9, 3.35), Vector3(6.5, 3.8, 0.18), Color(0.16, 0.21, 0.23))
+    _building("WestStorage", Vector3(-44, 0, 7), Vector3(7, 3.5, 9), Color(0.48, 0.47, 0.40))
+    _building("NorthWorkshop", Vector3(-14, 0, -44), Vector3(13, 4.5, 7), Color(0.40, 0.46, 0.47))
+    _building("SouthServiceBlock", Vector3(16, 0, 44), Vector3(12, 3.6, 6), Color(0.50, 0.53, 0.49))
+
+    # Parking bays and lane dividers.
+    for i in range(6):
+        var x := -24.0 + float(i) * 8.0
+        _static_box("ParkingBay_%02d" % i, Vector3(x, 0.055, 47.0), Vector3(0.12, 0.025, 5.0), Color(0.82, 0.84, 0.78))
+    _static_box("ParkingStopLine", Vector3(0, 0.06, 49.8), Vector3(52, 0.025, 0.14), Color(0.82, 0.84, 0.78))
+
+    # A small observation tower gives the expanded range a visible landmark.
+    _static_box("ObservationTower_LegA", Vector3(45, 2.2, -38), Vector3(0.28, 4.4, 0.28), Color(0.20, 0.24, 0.25))
+    _static_box("ObservationTower_LegB", Vector3(49, 2.2, -38), Vector3(0.28, 4.4, 0.28), Color(0.20, 0.24, 0.25))
+    _static_box("ObservationTower_LegC", Vector3(45, 2.2, -34), Vector3(0.28, 4.4, 0.28), Color(0.20, 0.24, 0.25))
+    _static_box("ObservationTower_LegD", Vector3(49, 2.2, -34), Vector3(0.28, 4.4, 0.28), Color(0.20, 0.24, 0.25))
+    _static_box("ObservationTower_Deck", Vector3(47, 4.35, -36), Vector3(5.2, 0.25, 5.2), Color(0.34, 0.39, 0.39))
+    _static_box("ObservationTower_Roof", Vector3(47, 6.8, -36), Vector3(5.5, 0.22, 5.5), Color(0.22, 0.29, 0.31))
+
+    # Concrete dividers and equipment around the new service yard.
+    for i in range(4):
+        var z := -5.0 + float(i) * 4.0
+        _static_box("WestYardBarrier_%02d" % i, Vector3(-38, 0.55, z), Vector3(4.0, 1.1, 0.45), Color(0.55, 0.56, 0.51))
+    for i in range(5):
+        var x := 34.0 + float(i) * 3.0
+        _static_box("GarageParkingStop_%02d" % i, Vector3(x, 0.35, 18), Vector3(0.18, 0.7, 0.18), Color(0.74, 0.68, 0.45))
+
+    # Low-cost lights mark the outer paths without expensive real-time shadows.
+    for pos in [Vector3(-47, 0, -22), Vector3(47, 0, 22), Vector3(0, 0, 49), Vector3(-47, 0, 24)]:
+        _make_path_light(pos)
+
+
+func _make_path_light(pos: Vector3) -> void:
+    _static_box("PathLightPole", pos + Vector3(0, 1.6, 0), Vector3(0.12, 3.2, 0.12), Color(0.17, 0.20, 0.21))
+    _static_box("PathLightHead", pos + Vector3(0, 3.25, 0), Vector3(0.42, 0.18, 0.42), Color(0.75, 0.78, 0.68))
+
+
 func _make_site_details() -> void:
     _static_box("Container_Blue", Vector3(-33, 1.35, 7), Vector3(10, 2.7, 3), Color(0.18, 0.29, 0.36))
     _static_box("Container_Olive", Vector3(32, 1.35, -8), Vector3(9, 2.7, 3), Color(0.27, 0.32, 0.24))
@@ -290,25 +330,29 @@ func _building(n: String, pos: Vector3, size: Vector3, color: Color) -> void:
 
 func _make_site() -> void:
     _static_box("Asphalt", Vector3(0, -0.25, 0),
-        Vector3(90, 0.5, 90), Color(0.22, 0.25, 0.25))
+        Vector3(112, 0.5, 112), Color(0.22, 0.25, 0.25))
 
     _static_box("Road", Vector3(0, 0.015, 0),
-        Vector3(9, 0.03, 76), Color(0.30, 0.32, 0.31))
+        Vector3(9, 0.03, 94), Color(0.30, 0.32, 0.31))
+    _static_box("Road_West", Vector3(-29, 0.02, 0), Vector3(42, 0.04, 7), Color(0.30, 0.32, 0.31))
+    _static_box("Road_East", Vector3(29, 0.02, 0), Vector3(42, 0.04, 7), Color(0.30, 0.32, 0.31))
+    _static_box("Road_North", Vector3(0, 0.02, -43), Vector3(78, 0.04, 7), Color(0.30, 0.32, 0.31))
+    _static_box("Road_South", Vector3(0, 0.02, 43), Vector3(78, 0.04, 7), Color(0.30, 0.32, 0.31))
 
     for z in range(-32, 34, 8):
         _static_box("RoadMark", Vector3(0, 0.04, float(z)),
             Vector3(0.18, 0.025, 3.2), Color(0.88, 0.83, 0.55))
 
-    for x in range(-40, 41, 4):
-        _static_box("Fence", Vector3(float(x), 1.25, -40),
+    for x in range(-52, 53, 4):
+        _static_box("Fence", Vector3(float(x), 1.25, -52),
             Vector3(3.8, 2.5, 0.12), Color(0.30, 0.36, 0.34))
-        _static_box("Fence", Vector3(float(x), 1.25, 40),
+        _static_box("Fence", Vector3(float(x), 1.25, 52),
             Vector3(3.8, 2.5, 0.12), Color(0.30, 0.36, 0.34))
 
-    for z in range(-36, 37, 4):
-        _static_box("Fence", Vector3(-40, 1.25, float(z)),
+    for z in range(-48, 49, 4):
+        _static_box("Fence", Vector3(-52, 1.25, float(z)),
             Vector3(0.12, 2.5, 3.8), Color(0.30, 0.36, 0.34))
-        _static_box("Fence", Vector3(40, 1.25, float(z)),
+        _static_box("Fence", Vector3(52, 1.25, float(z)),
             Vector3(0.12, 2.5, 3.8), Color(0.30, 0.36, 0.34))
 
     _building("Checkpoint", Vector3(-25, 0, 26),
@@ -339,6 +383,8 @@ func _make_site() -> void:
 
     _static_box("Ramp", Vector3(0, 0.35, -8),
         Vector3(5, 0.7, 3), Color(0.42, 0.45, 0.44))
+
+    _make_outer_site_zones()
 
 
 func _make_player() -> void:
@@ -665,8 +711,8 @@ func _random_waypoint(origin: Vector3) -> Vector3:
     ]
 
     var result: Vector3 = origin + offsets[randi() % offsets.size()]
-    result.x = clampf(result.x, -32, 32)
-    result.z = clampf(result.z, -32, 32)
+    result.x = clampf(result.x, -46, 46)
+    result.z = clampf(result.z, -46, 46)
     return result
 
 

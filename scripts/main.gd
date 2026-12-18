@@ -82,7 +82,21 @@ func _ready() -> void:
     _make_player()
     _make_workers()
     _make_ui()
+    # Reassert the active camera after the procedural scene is created.
+    call_deferred("_ensure_scene_camera")
     _request_realistic_worker_model()
+
+
+func _ensure_scene_camera() -> void:
+    if camera == null or not is_instance_valid(camera):
+        return
+    camera.position = Vector3.ZERO
+    camera.near = 0.05
+    camera.far = 500.0
+    camera.current = true
+    camera.make_current()
+    if get_viewport() != null:
+        get_viewport().render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
 
 func _cycle_weapon() -> void:
@@ -256,41 +270,30 @@ func _material(color: Color) -> StandardMaterial3D:
 
 
 func _make_environment() -> void:
+    # Use the Compatibility renderer's most reliable mobile path:
+    # a solid sky colour and colour-based ambient light (no unsupported
+    # screen-space effects that can leave some Android GPUs rendering black).
     var world_env := WorldEnvironment.new()
+    world_env.name = "WorldEnvironment"
     var env := Environment.new()
-    env.background_mode = Environment.BG_SKY
-
-    var sky := Sky.new()
-    var sky_mat := ProceduralSkyMaterial.new()
-    sky_mat.sky_top_color = Color(0.20, 0.34, 0.48)
-    sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.80)
-    sky_mat.ground_bottom_color = Color(0.20, 0.24, 0.22)
-    sky_mat.ground_horizon_color = Color(0.48, 0.52, 0.49)
-    sky.sky_material = sky_mat
-
-    env.sky = sky
-    env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    env.ambient_light_color = Color(0.68, 0.72, 0.76)
-    env.ambient_light_energy = 0.9
+    env.background_mode = Environment.BG_COLOR
+    env.background_color = Color(0.48, 0.62, 0.70, 1.0)
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color = Color(0.72, 0.76, 0.78, 1.0)
+    env.ambient_light_energy = 1.0
     env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-    env.ssao_enabled = true
-    env.ssao_radius = 1.6
-    env.ssao_intensity = 1.25
-    env.glow_enabled = true
-    env.glow_intensity = 0.22
-    env.fog_enabled = true
-    env.fog_light_color = Color(0.58, 0.64, 0.68)
-    env.fog_density = 0.0035
+    env.fog_enabled = false
+    env.ssao_enabled = false
+    env.glow_enabled = false
     world_env.environment = env
     add_child(world_env)
 
     var sun := DirectionalLight3D.new()
+    sun.name = "Sun"
     sun.rotation_degrees = Vector3(-48, -28, 0)
-    sun.light_energy = 1.25
-    sun.shadow_enabled = true
-    sun.directional_shadow_max_distance = 65.0
-    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-    sun.directional_shadow_split_1 = 0.18
+    sun.light_color = Color(1.0, 0.96, 0.88)
+    sun.light_energy = 1.35
+    sun.shadow_enabled = false
     add_child(sun)
 
 

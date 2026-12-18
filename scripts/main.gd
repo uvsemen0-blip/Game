@@ -252,7 +252,9 @@ func _make_workers() -> void:
 func _create_worker(index: int, start: Vector3, uniform_color: Color) -> void:
     var npc := CharacterBody3D.new()
     npc.name = "Worker_%02d" % (index + 1)
-    npc.position = start
+    npc.position = Vector3(start.x, 0.9, start.z)
+    npc.floor_snap_length = 0.55
+    npc.floor_max_angle = deg_to_rad(50.0)
 
     var col := CollisionShape3D.new()
     var cap := CapsuleShape3D.new()
@@ -539,24 +541,24 @@ func _make_ui() -> void:
     joystick_knob.add_child(knob)
 
     var spawn_btn := _button(root, "ЯЩИК", Vector2(-142, -190), Vector2(126, 48))
-    spawn_btn.anchor_left = 1.0
-    spawn_btn.anchor_right = 1.0
+    _dock_button(spawn_btn)
     spawn_btn.pressed.connect(_spawn_crate)
 
     var alarm_btn := _button(root, "ТРЕВОГА", Vector2(-142, -132), Vector2(126, 48))
-    alarm_btn.anchor_left = 1.0
-    alarm_btn.anchor_right = 1.0
+    _dock_button(alarm_btn)
     alarm_btn.pressed.connect(_trigger_alarm)
 
     var reset_btn := _button(root, "СБРОС", Vector2(-142, -74), Vector2(126, 42))
-    reset_btn.anchor_left = 1.0
-    reset_btn.anchor_right = 1.0
+    _dock_button(reset_btn)
     reset_btn.pressed.connect(_clear_alarm)
 
     ammo_label = Label.new()
     ammo_label.position = Vector2(-190, 12)
     ammo_label.anchor_left = 1.0
     ammo_label.anchor_right = 1.0
+    ammo_label.anchor_top = 1.0
+    ammo_label.anchor_bottom = 1.0
+    ammo_label.position = Vector2(-190, -400)
     ammo_label.add_theme_font_size_override("font_size", 18)
     root.add_child(ammo_label)
     _update_ammo_ui()
@@ -576,29 +578,24 @@ func _make_ui() -> void:
     root.add_child(health_bar)
 
     var fire_btn := _button(root, "ОГОНЬ", Vector2(-142, -250), Vector2(126, 54))
-    fire_btn.anchor_left = 1.0
-    fire_btn.anchor_right = 1.0
+    _dock_button(fire_btn)
     fire_btn.pressed.connect(_fire_weapon)
 
     var reload_btn := _button(root, "ПЕРЕЗАРЯДКА", Vector2(-142, -310), Vector2(126, 48))
-    reload_btn.anchor_left = 1.0
-    reload_btn.anchor_right = 1.0
+    _dock_button(reload_btn)
     reload_btn.pressed.connect(_reload_weapon)
 
     var aim_btn := _button(root, "ПРИЦЕЛ", Vector2(-278, -250), Vector2(126, 54))
-    aim_btn.anchor_left = 1.0
-    aim_btn.anchor_right = 1.0
+    _dock_button(aim_btn)
     aim_btn.toggle_mode = true
     aim_btn.toggled.connect(_set_aiming)
 
     var medical_btn := _button(root, "АПТЕЧКА ×3", Vector2(-142, -368), Vector2(126, 48))
-    medical_btn.anchor_left = 1.0
-    medical_btn.anchor_right = 1.0
+    _dock_button(medical_btn)
     medical_btn.pressed.connect(_use_medkit)
 
     var inspect_btn := _button(root, "ОСМОТР", Vector2(-278, -310), Vector2(126, 48))
-    inspect_btn.anchor_left = 1.0
-    inspect_btn.anchor_right = 1.0
+    _dock_button(inspect_btn)
     inspect_btn.pressed.connect(_toggle_injury_panel)
 
     injury_panel = PanelContainer.new()
@@ -628,6 +625,15 @@ func _button(parent: Control, caption: String, pos: Vector2, size: Vector2) -> B
     b.add_theme_font_size_override("font_size", 15)
     parent.add_child(b)
     return b
+
+func _dock_button(button: Control) -> void:
+    # All action buttons are anchored to the bottom-right safe area.
+    button.anchor_left = 1.0
+    button.anchor_right = 1.0
+    button.anchor_top = 1.0
+    button.anchor_bottom = 1.0
+    button.add_theme_font_size_override("font_size", 16)
+    button.z_index = 20
 
 
 func _physics_process(delta: float) -> void:
@@ -795,6 +801,9 @@ func _walk_npc(npc: CharacterBody3D, target: Vector3, speed: float, delta: float
         npc.velocity.y = -0.4
 
     npc.move_and_slide()
+    # Keep the character capsule snapped to the physical ground on slopes and steps.
+    if npc.is_on_floor():
+        npc.velocity.y = -0.4
 
 
 func _animate_worker(data: Dictionary, npc: CharacterBody3D, delta: float) -> void:
@@ -1276,6 +1285,18 @@ func _attach_weapon_model() -> void:
     _weapon_box(weapon_holder, "Selector", Vector3(0.092, -0.075, -0.14), Vector3(0.025, 0.025, 0.075), metal)
     _weapon_box(weapon_holder, "HandguardRailLeft", Vector3(-0.102, 0.005, -0.58), Vector3(0.025, 0.07, 0.37), metal)
     _weapon_box(weapon_holder, "HandguardRailRight", Vector3(0.102, 0.005, -0.58), Vector3(0.025, 0.07, 0.37), metal)
+    # Receiver details, ejection-port cover, forward assist and sling points.
+    _weapon_box(weapon_holder, "EjectionPort", Vector3(0.092, 0.025, -0.34), Vector3(0.012, 0.055, 0.16), Color(0.035, 0.04, 0.04))
+    _weapon_box(weapon_holder, "EjectionPortCover", Vector3(0.101, 0.027, -0.34), Vector3(0.012, 0.065, 0.18), metal)
+    _weapon_cylinder(weapon_holder, "ForwardAssist", Vector3(0.105, 0.025, -0.16), 0.025, 0.035, metal)
+    _weapon_box(weapon_holder, "Trigger", Vector3(0, -0.235, -0.29), Vector3(0.018, 0.075, 0.025), metal)
+    _weapon_box(weapon_holder, "MagazineWell", Vector3(0, -0.20, -0.39), Vector3(0.15, 0.10, 0.18), receiver)
+    _weapon_box(weapon_holder, "SlingMountFront", Vector3(0.105, -0.02, -0.68), Vector3(0.025, 0.045, 0.06), metal)
+    _weapon_box(weapon_holder, "SlingMountRear", Vector3(0.075, 0.015, 0.10), Vector3(0.035, 0.05, 0.07), metal)
+    # Repeating short rail slots make the handguard read less like a plain box.
+    for slot in range(7):
+        var z := -0.42 - float(slot) * 0.045
+        _weapon_box(weapon_holder, "RailSlot_%02d" % slot, Vector3(0, 0.095, z), Vector3(0.105, 0.012, 0.012), metal)
     weapon_bolt = Node3D.new()
     weapon_bolt.name = "ChargingBolt"
     weapon_bolt.position = Vector3.ZERO

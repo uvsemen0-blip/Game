@@ -21,6 +21,7 @@ var last_look := Vector2.ZERO
 var yaw := 0.0
 var pitch := -0.08
 
+var asphalt_material: StandardMaterial3D
 var workers: Array[CharacterBody3D] = []
 var worker_data: Dictionary = {}
 var props: Array[RigidBody3D] = []
@@ -161,6 +162,31 @@ func _make_floodlight(pos: Vector3) -> void:
     add_child(lamp)
 
 
+
+func _make_asphalt_material() -> StandardMaterial3D:
+    var noise := FastNoiseLite.new()
+    noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+    noise.frequency = 0.035
+    noise.fractal_octaves = 4
+    noise.fractal_lacunarity = 2.1
+    noise.fractal_gain = 0.48
+
+    var texture := NoiseTexture2D.new()
+    texture.width = 512
+    texture.height = 512
+    texture.seamless = true
+    texture.noise = noise
+
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.34, 0.36, 0.35)
+    material.albedo_texture = texture
+    material.roughness = 0.96
+    material.metallic = 0.0
+    material.uv1_triplanar = true
+    material.uv1_scale = Vector3(0.28, 0.28, 0.28)
+    return material
+
+
 func _material(color: Color) -> StandardMaterial3D:
     var m := StandardMaterial3D.new()
     m.albedo_color = color
@@ -217,7 +243,12 @@ func _static_box(n: String, pos: Vector3, size: Vector3, color: Color) -> void:
     var box := BoxMesh.new()
     box.size = size
     mesh.mesh = box
-    mesh.material_override = _material(color)
+    if n == "Asphalt" or n == "Road":
+        if asphalt_material == null:
+            asphalt_material = _make_asphalt_material()
+        mesh.material_override = asphalt_material
+    else:
+        mesh.material_override = _material(color)
     body.add_child(mesh)
 
     var collision := CollisionShape3D.new()
@@ -563,6 +594,7 @@ func _install_realistic_worker_model(bytes: PackedByteArray) -> bool:
         if worker_data.has(key):
             var data: Dictionary = worker_data[key]
             data["animation_player"] = animation_player
+            data["model_root"] = model
             data["realistic_model"] = true
             worker_data[key] = data
         installed_count += 1
@@ -591,7 +623,7 @@ func _tick_injuries(npc: CharacterBody3D, data: Dictionary, delta: float) -> voi
         npc.position.y = move_toward(npc.position.y, 0.25, delta * 1.5)
     var hp_label := data.get("health_label") as Label3D
     if hp_label != null:
-        hp_label.text = "HP %d | КРОВЬ %d%%" % [int(data.get("health", 100.0)), int(blood)]
+        hp_label.text = "%s | HP %d | КРОВЬ %d%%" % [str(data.get("role", "NPC")), int(data.get("health", 100.0)), int(blood)]
 
 
 func _random_waypoint(origin: Vector3) -> Vector3:
@@ -944,7 +976,11 @@ func _animate_worker(data: Dictionary, npc: CharacterBody3D, delta: float) -> vo
         return
 
     if bool(data.get("realistic_model", false)):
-        data["phase"] = float(data["phase"]) + delta
+        data["phase"] = float(data["phase"]) + delta * (9.0 if moving else 1.5)
+        var model_root := data.get("model_root") as Node3D
+        if model_root != null:
+            model_root.position.y = sin(float(data["phase"]) * (2.0 if moving else 1.0)) * (0.018 if moving else 0.006)
+            model_root.rotation.z = sin(float(data["phase"])) * (0.025 if moving else 0.004)
         npc.rotation.y += float(data["look_direction"]) * delta * 0.25
         return
 

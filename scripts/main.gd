@@ -31,6 +31,12 @@ var status_label: Label
 var joystick: Control
 var joystick_knob: Control
 var weapon_holder: Node3D
+var weapon_magazine: Node3D
+var weapon_bolt: Node3D
+var weapon_muzzle_flash: MeshInstance3D
+var weapon_flash_light: OmniLight3D
+var muzzle_flash_time := 0.0
+var weapon_idle_time := 0.0
 var ammo_label: Label
 var health_label: Label
 var health_bar: ProgressBar
@@ -658,12 +664,17 @@ func _physics_process(delta: float) -> void:
     fire_cooldown = maxf(0.0, fire_cooldown - delta)
     recoil_pitch = move_toward(recoil_pitch, 0.0, delta * 1.8)
     recoil_yaw = move_toward(recoil_yaw, 0.0, delta * 1.2)
+    if muzzle_flash_time > 0.0:
+        muzzle_flash_time = maxf(0.0, muzzle_flash_time - delta)
+        if weapon_muzzle_flash != null:
+            weapon_muzzle_flash.visible = muzzle_flash_time > 0.0
+        if weapon_flash_light != null:
+            weapon_flash_light.visible = muzzle_flash_time > 0.0
+
     if is_reloading:
         reload_time -= delta
-        if weapon_holder != null:
-            var reload_progress := 1.0 - clampf(reload_time / reload_duration, 0.0, 1.0)
-            weapon_holder.position.y = weapon_rest_position.y - sin(reload_progress * PI) * 0.16
-            weapon_holder.rotation.x = sin(reload_progress * PI) * 0.22
+        var reload_progress := 1.0 - clampf(reload_time / reload_duration, 0.0, 1.0)
+        _animate_weapon_reload(reload_progress)
         if reload_time <= 0.0:
             var needed := 30 - magazine_ammo
             var loaded := mini(needed, reserve_ammo)
@@ -673,6 +684,10 @@ func _physics_process(delta: float) -> void:
             if weapon_holder != null:
                 weapon_holder.position = weapon_rest_position
                 weapon_holder.rotation = Vector3.ZERO
+            if weapon_magazine != null:
+                weapon_magazine.position = Vector3(0, -0.29, -0.39)
+            if weapon_bolt != null:
+                weapon_bolt.position.x = 0.0
             _update_ammo_ui()
 
     if camera != null:
@@ -680,7 +695,10 @@ func _physics_process(delta: float) -> void:
         camera.rotation.x = pitch + recoil_pitch
         camera.rotation.y = recoil_yaw
         if weapon_holder != null and not is_reloading:
-            weapon_holder.position = weapon_holder.position.lerp(weapon_rest_position + (Vector3(-0.10, 0.06, 0.10) if is_aiming else Vector3.ZERO), delta * 10.0)
+            weapon_idle_time += delta
+            var aim_offset := Vector3(-0.10, 0.06, 0.10) if is_aiming else Vector3.ZERO
+            var breathing := Vector3(0.0, sin(weapon_idle_time * 1.7) * 0.003, 0.0)
+            weapon_holder.position = weapon_holder.position.lerp(weapon_rest_position + aim_offset + breathing, delta * 10.0)
 
 
 func _update_workers(delta: float) -> void:
@@ -936,7 +954,16 @@ func _fire_weapon() -> void:
     recoil_pitch = minf(recoil_pitch + (0.035 if is_aiming else 0.065), 0.16)
     recoil_yaw += randf_range(-0.012, 0.012)
     if weapon_holder != null:
-        weapon_holder.position.y -= 0.025
+        weapon_holder.position.y -= 0.045
+        weapon_holder.position.z += 0.035
+        weapon_holder.rotation.x -= 0.035
+    if weapon_muzzle_flash != null:
+        weapon_muzzle_flash.visible = true
+    if weapon_flash_light != null:
+        weapon_flash_light.visible = true
+    muzzle_flash_time = 0.055
+    if weapon_bolt != null:
+        weapon_bolt.position.x = -0.045
     _update_ammo_ui()
 
 
@@ -1211,8 +1238,12 @@ func _attach_weapon_model() -> void:
     _weapon_box(weapon_holder, "ShoulderStock", Vector3(0, 0.015, 0.22), Vector3(0.14, 0.22, 0.25), polymer)
     _weapon_box(weapon_holder, "StockPad", Vector3(0, 0.015, 0.35), Vector3(0.15, 0.23, 0.035), metal)
     _weapon_box(weapon_holder, "PistolGrip", Vector3(0, -0.245, -0.18), Vector3(0.105, 0.27, 0.13), polymer)
-    _weapon_box(weapon_holder, "Magazine", Vector3(0, -0.29, -0.39), Vector3(0.12, 0.34, 0.17), metal)
-    _weapon_box(weapon_holder, "MagazineBase", Vector3(0, -0.465, -0.39), Vector3(0.13, 0.035, 0.18), polymer)
+    weapon_magazine = Node3D.new()
+    weapon_magazine.name = "DetachableMagazine"
+    weapon_magazine.position = Vector3(0, -0.29, -0.39)
+    weapon_holder.add_child(weapon_magazine)
+    _weapon_box(weapon_magazine, "MagazineBody", Vector3.ZERO, Vector3(0.12, 0.34, 0.17), metal)
+    _weapon_box(weapon_magazine, "MagazineFloorplate", Vector3(0, -0.175, 0), Vector3(0.13, 0.035, 0.18), polymer)
     _weapon_cylinder(weapon_holder, "Barrel", Vector3(0, 0.015, -0.91), 0.027, 0.55, metal)
     _weapon_cylinder(weapon_holder, "Muzzle", Vector3(0, 0.015, -1.19), 0.038, 0.075, receiver)
     _weapon_box(weapon_holder, "TopRail", Vector3(0, 0.105, -0.43), Vector3(0.075, 0.025, 0.66), metal)
@@ -1228,3 +1259,58 @@ func _attach_weapon_model() -> void:
     _weapon_box(weapon_holder, "Selector", Vector3(0.092, -0.075, -0.14), Vector3(0.025, 0.025, 0.075), metal)
     _weapon_box(weapon_holder, "HandguardRailLeft", Vector3(-0.102, 0.005, -0.58), Vector3(0.025, 0.07, 0.37), metal)
     _weapon_box(weapon_holder, "HandguardRailRight", Vector3(0.102, 0.005, -0.58), Vector3(0.025, 0.07, 0.37), metal)
+    weapon_bolt = Node3D.new()
+    weapon_bolt.name = "ChargingBolt"
+    weapon_bolt.position = Vector3.ZERO
+    weapon_holder.add_child(weapon_bolt)
+    _weapon_box(weapon_bolt, "BoltHandle", Vector3(0.105, 0.075, -0.08), Vector3(0.035, 0.035, 0.10), metal)
+    _weapon_box(weapon_bolt, "BoltCarrierDetail", Vector3(0, 0.075, -0.19), Vector3(0.09, 0.025, 0.12), metal)
+
+    weapon_muzzle_flash = MeshInstance3D.new()
+    weapon_muzzle_flash.name = "MuzzleFlash"
+    var flash_mesh := SphereMesh.new()
+    flash_mesh.radius = 0.075
+    flash_mesh.height = 0.15
+    weapon_muzzle_flash.mesh = flash_mesh
+    weapon_muzzle_flash.material_override = _material(Color(1.0, 0.68, 0.18))
+    weapon_muzzle_flash.position = Vector3(0, 0.015, -1.23)
+    weapon_muzzle_flash.visible = false
+    weapon_holder.add_child(weapon_muzzle_flash)
+
+    weapon_flash_light = OmniLight3D.new()
+    weapon_flash_light.name = "MuzzleFlashLight"
+    weapon_flash_light.position = Vector3(0, 0.015, -1.22)
+    weapon_flash_light.light_color = Color(1.0, 0.66, 0.25)
+    weapon_flash_light.light_energy = 2.2
+    weapon_flash_light.omni_range = 3.0
+    weapon_flash_light.visible = false
+    weapon_holder.add_child(weapon_flash_light)
+
+
+func _animate_weapon_reload(progress: float) -> void:
+    if weapon_holder == null:
+        return
+    # Lower and cant the rifle while the magazine is changed.
+    weapon_holder.position = weapon_rest_position + Vector3(0.0, -0.18 * sin(progress * PI), 0.0)
+    weapon_holder.rotation = Vector3(0.28 * sin(progress * PI), 0.0, -0.10 * sin(progress * PI))
+
+    if weapon_magazine != null:
+        if progress < 0.22:
+            var eject := progress / 0.22
+            weapon_magazine.position = Vector3(0, -0.29 - eject * 0.34, -0.39)
+            weapon_magazine.visible = true
+        elif progress < 0.48:
+            weapon_magazine.visible = false
+        elif progress < 0.72:
+            var insert := (progress - 0.48) / 0.24
+            weapon_magazine.visible = true
+            weapon_magazine.position = Vector3(0, -0.63 + insert * 0.34, -0.39)
+        else:
+            weapon_magazine.visible = true
+            weapon_magazine.position = Vector3(0, -0.29, -0.39)
+
+    if weapon_bolt != null:
+        var bolt_motion := 0.0
+        if progress > 0.76 and progress < 0.91:
+            bolt_motion = -0.055 * sin(((progress - 0.76) / 0.15) * PI)
+        weapon_bolt.position.x = bolt_motion

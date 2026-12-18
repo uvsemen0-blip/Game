@@ -413,43 +413,52 @@ func _on_worker_model_request_completed(result: int, response_code: int, _header
 
 
 func _install_realistic_worker_model(bytes: PackedByteArray) -> bool:
-    if workers.is_empty():
+    if workers.is_empty() or bytes.is_empty():
         return false
 
-    var document := GLTFDocument.new()
-    var state := GLTFState.new()
-    var parse_error := document.append_from_buffer(bytes, "", state)
-    if parse_error != OK:
-        return false
+    var installed_count := 0
+    for npc in workers:
+        if not is_instance_valid(npc):
+            continue
 
-    var model := document.generate_scene(state)
-    if model == null:
-        return false
+        var document := GLTFDocument.new()
+        var state := GLTFState.new()
+        var parse_error := document.append_from_buffer(bytes, "", state)
+        if parse_error != OK:
+            continue
 
-    var npc := workers[0]
-    model.name = "RealisticWorkerModel"
-    npc.add_child(model)
+        var model := document.generate_scene(state)
+        if model == null:
+            continue
 
-    for child in npc.get_children():
-        if child is MeshInstance3D:
-            child.visible = false
-        elif child.name in ["left_arm", "right_arm", "left_leg", "right_leg"]:
-            child.visible = false
+        model.name = "RealisticWorkerModel"
+        npc.add_child(model)
 
-    var animation_nodes := model.find_children("*", "AnimationPlayer", true, false)
-    var animation_player: AnimationPlayer = null
-    if not animation_nodes.is_empty():
-        animation_player = animation_nodes[0] as AnimationPlayer
+        # Remove the old procedural body and limb pivots completely.
+        # Keep collision shapes, hitbox areas and the health label.
+        for child in npc.get_children():
+            if child == model:
+                continue
+            if child is MeshInstance3D or child.name in ["left_arm", "right_arm", "left_leg", "right_leg"]:
+                npc.remove_child(child)
+                child.queue_free()
 
-    var key := npc.get_instance_id()
-    if worker_data.has(key):
-        var data: Dictionary = worker_data[key]
-        data["animation_player"] = animation_player
-        worker_data[key] = data
+        var animation_nodes := model.find_children("*", "AnimationPlayer", true, false)
+        var animation_player: AnimationPlayer = null
+        if not animation_nodes.is_empty():
+            animation_player = animation_nodes[0] as AnimationPlayer
+
+        var key := npc.get_instance_id()
+        if worker_data.has(key):
+            var data: Dictionary = worker_data[key]
+            data["animation_player"] = animation_player
+            data["realistic_model"] = true
+            worker_data[key] = data
+        installed_count += 1
 
     if status_label != null:
-        status_label.text = "ПОЛИГОН | реалистичная модель NPC загружена"
-    return true
+        status_label.text = "ПОЛИГОН | реалистичные модели NPC: %d/%d" % [installed_count, workers.size()]
+    return installed_count > 0
 
 
 func _tick_injuries(npc: CharacterBody3D, data: Dictionary, delta: float) -> void:
@@ -808,6 +817,11 @@ func _animate_worker(data: Dictionary, npc: CharacterBody3D, delta: float) -> vo
                 imported_animation.play(wanted)
         elif not moving and imported_animation.is_playing():
             imported_animation.stop()
+        data["phase"] = float(data["phase"]) + delta
+        npc.rotation.y += float(data["look_direction"]) * delta * 0.25
+        return
+
+    if bool(data.get("realistic_model", false)):
         data["phase"] = float(data["phase"]) + delta
         npc.rotation.y += float(data["look_direction"]) * delta * 0.25
         return

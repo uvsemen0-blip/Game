@@ -45,6 +45,17 @@ var fire_cooldown := 0.0
 var recoil_pitch := 0.0
 var recoil_yaw := 0.0
 var weapon_rest_position := Vector3(0.28, -0.25, -0.55)
+var last_hit_npc: CharacterBody3D
+var injury_panel: PanelContainer
+var injury_text: Label
+var injury_panel_open := false
+var player_injuries := {"head": 100.0, "torso": 100.0, "left_arm": 100.0, "right_arm": 100.0, "left_leg": 100.0, "right_leg": 100.0}
+var player_bleeding := 0.0
+var player_blood := 100.0
+var player_pain := 0.0
+var player_fractures: Array[String] = []
+var medkits := 3
+
 
 
 func _ready() -> void:
@@ -326,6 +337,8 @@ func _create_worker(index: int, start: Vector3, uniform_color: Color) -> void:
         "consciousness": 100.0,
         "pain": 0.0,
         "fractures": [],
+        "organs": {"brain": 100.0, "lungs": 100.0, "heart": 100.0, "liver": 100.0},
+        "ragdolled": false,
         "downed": false,
         "health_label": hp_label
     }
@@ -356,6 +369,7 @@ func _make_worker_hitbox(npc: CharacterBody3D, part: String, local_pos: Vector3,
 
 func _tick_injuries(npc: CharacterBody3D, data: Dictionary, delta: float) -> void:
     var bleeding := float(data.get("bleeding", 0.0))
+    data["pain"] = maxf(0.0, float(data.get("pain", 0.0)) - delta * 1.4)
     if bleeding > 0.0:
         data["blood_volume"] = maxf(0.0, float(data.get("blood_volume", 100.0)) - bleeding * delta)
         data["consciousness"] = maxf(0.0, float(data.get("consciousness", 100.0)) - bleeding * delta * 0.18)
@@ -482,6 +496,26 @@ func _make_ui() -> void:
     aim_btn.anchor_right = 1.0
     aim_btn.toggle_mode = true
     aim_btn.toggled.connect(_set_aiming)
+
+    var medical_btn := _button(root, "АПТЕЧКА ×3", Vector2(-142, -368), Vector2(126, 48))
+    medical_btn.anchor_left = 1.0
+    medical_btn.anchor_right = 1.0
+    medical_btn.pressed.connect(_use_medkit)
+
+    var inspect_btn := _button(root, "ОСМОТР", Vector2(-278, -310), Vector2(126, 48))
+    inspect_btn.anchor_left = 1.0
+    inspect_btn.anchor_right = 1.0
+    inspect_btn.pressed.connect(_toggle_injury_panel)
+
+    injury_panel = PanelContainer.new()
+    injury_panel.position = Vector2(16, 94)
+    injury_panel.size = Vector2(250, 190)
+    injury_panel.visible = false
+    root.add_child(injury_panel)
+    injury_text = Label.new()
+    injury_text.text = "АНАТОМИЧЕСКИЙ ОСМОТР"
+    injury_text.add_theme_font_size_override("font_size", 13)
+    injury_panel.add_child(injury_text)
 
     var hint := Label.new()
     hint.text = "Слева — движение | Справа — обзор"
@@ -833,6 +867,17 @@ func _perform_shot_raycast() -> void:
     else:
         damage = 18.0
 
+    last_hit_npc = npc
+    var organs: Dictionary = data.get("organs", {})
+    if part == "head":
+        organs["brain"] = maxf(0.0, float(organs.get("brain", 100.0)) - damage * 0.8)
+    elif part == "torso":
+        organs["lungs"] = maxf(0.0, float(organs.get("lungs", 100.0)) - damage * 0.35)
+        organs["heart"] = maxf(0.0, float(organs.get("heart", 100.0)) - damage * 0.18)
+        organs["liver"] = maxf(0.0, float(organs.get("liver", 100.0)) - damage * 0.2)
+    data["organs"] = organs
+    _spawn_hit_effect(hit.get("position", npc.global_position), hit.get("normal", Vector3.UP))
+    _refresh_injury_panel()
     var parts: Dictionary = data.get("part_health", {})
     parts[part] = maxf(0.0, float(parts.get(part, 100.0)) - damage)
     data["part_health"] = parts
@@ -868,6 +913,7 @@ func _perform_shot_raycast() -> void:
         npc.velocity = Vector3.ZERO
         npc.rotation.x = deg_to_rad(82.0)
         npc.position.y = 0.25
+        _spawn_ragdoll(npc, data)
 
     worker_data[key] = data
 
@@ -876,12 +922,123 @@ func _damage_player(amount: float) -> void:
         return
 
     player_health = maxf(0.0, player_health - amount)
+    player_injuries["torso"] = maxf(0.0, float(player_injuries["torso"]) - amount * 0.7)
+    player_pain = minf(100.0, player_pain + amount * 0.6)
+    if amount > 12.0:
+        player_bleeding = minf(10.0, player_bleeding + amount * 0.025)
+    if amount > 24.0 and not player_fractures.has("left_leg"):
+        player_fractures.append("left_leg")
+    player_blood = maxf(0.0, player_blood - player_bleeding * 0.016)
+    _refresh_injury_panel()
     if health_label != null:
         health_label.text = "ЗДОРОВЬЕ %d / 100" % int(player_health)
     if health_bar != null:
         health_bar.value = player_health
     if player_health <= 0.0 and status_label != null:
         status_label.text = "ИГРОК ВЫВЕДЕН ИЗ СТРОЯ — ПЕРЕЗАПУСТИ УРОВЕНЬ"
+
+
+func _spawn_hit_effect(point: Vector3, normal: Vector3) -> void:
+    var mark := MeshInstance3D.new()
+    var sphere := SphereMesh.new()
+    sphere.radius = 0.055
+    sphere.height = 0.11
+    mark.mesh = sphere
+    mark.material_override = _material(Color(0.42, 0.035, 0.025))
+    mark.global_position = point + normal * 0.025
+    add_child(mark)
+    get_tree().create_timer(8.0).timeout.connect(mark.queue_free)
+
+
+func _spawn_ragdoll(npc: CharacterBody3D, data: Dictionary) -> void:
+    if bool(data.get("ragdolled", false)):
+        return
+    data["ragdolled"] = true
+    for child in npc.get_children():
+        if child is MeshInstance3D or child is Node3D and child.name in ["left_arm", "right_arm", "left_leg", "right_leg"]:
+            child.visible = false
+    var pieces := [
+        {"name":"Torso", "offset":Vector3(0,1.15,0), "radius":0.29, "height":0.78, "mass":8.0},
+        {"name":"Head", "offset":Vector3(0,1.78,0), "radius":0.17, "height":0.34, "mass":3.0},
+        {"name":"LeftArm", "offset":Vector3(-0.37,1.45,0), "radius":0.10, "height":0.62, "mass":2.0},
+        {"name":"RightArm", "offset":Vector3(0.37,1.45,0), "radius":0.10, "height":0.62, "mass":2.0},
+        {"name":"LeftLeg", "offset":Vector3(-0.14,0.55,0), "radius":0.12, "height":0.70, "mass":4.0},
+        {"name":"RightLeg", "offset":Vector3(0.14,0.55,0), "radius":0.12, "height":0.70, "mass":4.0}
+    ]
+    for piece in pieces:
+        var body := RigidBody3D.new()
+        body.name = "Ragdoll_" + piece["name"]
+        body.mass = piece["mass"]
+        body.global_position = npc.global_position + piece["offset"]
+        body.collision_layer = 1
+        body.collision_mask = 1
+        var mesh := MeshInstance3D.new()
+        var capsule_mesh := CapsuleMesh.new()
+        capsule_mesh.radius = piece["radius"]
+        capsule_mesh.height = piece["height"]
+        mesh.mesh = capsule_mesh
+        mesh.material_override = _material(Color(0.34, 0.39, 0.42) if piece["name"] != "Head" else Color(0.72, 0.56, 0.43))
+        body.add_child(mesh)
+        var shape_node := CollisionShape3D.new()
+        var shape := CapsuleShape3D.new()
+        shape.radius = piece["radius"]
+        shape.height = piece["height"]
+        shape_node.shape = shape
+        body.add_child(shape_node)
+        add_child(body)
+        body.apply_central_impulse(Vector3(randf_range(-1.4,1.4), randf_range(0.5,2.0), randf_range(-1.4,1.4)))
+    npc.collision_layer = 0
+    npc.collision_mask = 0
+    npc.visible = false
+
+
+func _toggle_injury_panel() -> void:
+    injury_panel_open = not injury_panel_open
+    injury_panel.visible = injury_panel_open
+    _refresh_injury_panel()
+
+
+func _refresh_injury_panel() -> void:
+    if injury_text == null:
+        return
+    if last_hit_npc != null and is_instance_valid(last_hit_npc) and worker_data.has(last_hit_npc.get_instance_id()):
+        var data: Dictionary = worker_data[last_hit_npc.get_instance_id()]
+        var parts: Dictionary = data.get("part_health", {})
+        var organs: Dictionary = data.get("organs", {})
+        injury_text.text = "ОСМОТР NPC\nГолова: %d%%  Корпус: %d%%\nЛевая рука: %d%%\nПравая рука: %d%%\nЛевая нога: %d%%\nПравая нога: %d%%\nКровь: %d%%  Сознание: %d%%\nМозг: %d%%  Лёгкие: %d%%\nСердце: %d%%  Печень: %d%%\nКровотечение: %.1f" % [int(parts.get("head",100)), int(parts.get("torso",100)), int(parts.get("left_arm",100)), int(parts.get("right_arm",100)), int(parts.get("left_leg",100)), int(parts.get("right_leg",100)), int(data.get("blood_volume",100)), int(data.get("consciousness",100)), int(organs.get("brain",100)), int(organs.get("lungs",100)), int(organs.get("heart",100)), int(organs.get("liver",100)), float(data.get("bleeding",0.0))]
+    else:
+        injury_text.text = "ОСМОТР ИГРОКА\nЗдоровье: %d / 100\nКровь: %d%%\nБоль: %d%%\nКровотечение: %.1f\nПереломы: %s\nАптечки: %d" % [int(player_health), int(player_blood), int(player_pain), player_bleeding, ", ".join(player_fractures), medkits]
+
+
+func _use_medkit() -> void:
+    if medkits <= 0:
+        status_label.text = "АПТЕЧЕК НЕ ОСТАЛОСЬ"
+        return
+    medkits -= 1
+    if last_hit_npc != null and is_instance_valid(last_hit_npc) and worker_data.has(last_hit_npc.get_instance_id()):
+        var key := last_hit_npc.get_instance_id()
+        var data: Dictionary = worker_data[key]
+        data["bleeding"] = maxf(0.0, float(data.get("bleeding",0.0)) - 4.0)
+        data["blood_volume"] = minf(100.0, float(data.get("blood_volume",100.0)) + 18.0)
+        data["health"] = minf(100.0, float(data.get("health",100.0)) + 25.0)
+        data["consciousness"] = minf(100.0, float(data.get("consciousness",100.0)) + 12.0)
+        data["pain"] = maxf(0.0, float(data.get("pain",0.0)) - 35.0)
+        data["downed"] = false if float(data["health"]) > 0.0 and float(data["consciousness"]) > 0.0 else data["downed"]
+        if not bool(data["downed"]):
+            data["state"] = "work"
+            data["target"] = data["home"]
+        worker_data[key] = data
+    else:
+        player_health = minf(100.0, player_health + 30.0)
+        player_blood = minf(100.0, player_blood + 15.0)
+        player_bleeding = maxf(0.0, player_bleeding - 3.0)
+        player_pain = maxf(0.0, player_pain - 30.0)
+        if health_label != null:
+            health_label.text = "ЗДОРОВЬЕ %d / 100" % int(player_health)
+        if health_bar != null:
+            health_bar.value = player_health
+    status_label.text = "ОКАЗАНА ПЕРВАЯ ПОМОЩЬ | АПТЕЧЕК: %d" % medkits
+    _refresh_injury_panel()
 
 
 func _reload_weapon() -> void:

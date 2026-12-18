@@ -452,6 +452,15 @@ func _create_worker(index: int, start: Vector3, uniform_color: Color) -> void:
     hp_label.visible = false
     npc.add_child(hp_label)
 
+    var role_label := Label3D.new()
+    role_label.text = ["ТЕХНИК", "ИНЖЕНЕР", "ОПЕРАТОР", "МЕХАНИК"][index % 4] + " %02d" % (index + 1)
+    role_label.position = Vector3(0, 2.48, 0)
+    role_label.font_size = 24
+    role_label.outline_size = 5
+    role_label.modulate = Color(0.72, 0.88, 0.96, 0.92)
+    role_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    npc.add_child(role_label)
+
     _make_worker_hitbox(npc, "head", Vector3(0, 1.78, 0), 0.19, 0.36)
     _make_worker_hitbox(npc, "torso", Vector3(0, 1.18, 0), 0.30, 0.78)
     _make_worker_hitbox(npc, "left_arm", Vector3(-0.37, 1.45, 0), 0.12, 0.66)

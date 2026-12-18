@@ -178,6 +178,7 @@ func _make_player() -> void:
     camera.near = 0.05
     pitch_pivot.add_child(camera)
     camera.make_current()
+    _attach_weapon_model()
 
 
 func _make_limb(parent: Node3D, size: Vector3, color: Color) -> MeshInstance3D:
@@ -613,3 +614,26 @@ func _look(delta: Vector2) -> void:
     pitch = clampf(pitch - delta.y * LOOK_SENS, -1.25, 1.25)
     player.rotation.y = yaw
     pitch_pivot.rotation.x = pitch
+
+
+func _attach_weapon_model() -> void:
+    var model_path := "res://models/ar-15.glb"
+    if not ResourceLoader.exists(model_path):
+        push_warning("Weapon model not found: " + model_path)
+        return
+
+    var packed := load(model_path) as PackedScene
+    if packed == null:
+        push_warning("Weapon model could not be loaded as a scene.")
+        return
+
+    var holder := Node3D.new()
+    holder.name = "WeaponHolder"
+    holder.position = Vector3(0.28, -0.25, -0.55)
+    camera.add_child(holder)
+
+    var weapon := packed.instantiate()
+    weapon.name = "AR15_Model"
+    weapon.scale = Vector3.ONE * 0.12
+    weapon.rotation_degrees = Vector3(0, 180, 0)
+    holder.add_child(weapon)

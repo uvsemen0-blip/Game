@@ -44,6 +44,10 @@ var player_health := 100.0
 var previous_vertical_speed := 0.0
 var magazine_ammo := 30
 var reserve_ammo := 500
+var weapon_index := 0
+var weapon_mag_capacity := 30
+var weapon_damage_scale := 1.0
+var weapon_names := ["AR-15", "PDW-9", "ПОМПОВЫЙ ДРОБОВИК", "DMR-7.62"]
 var is_reloading := false
 var reload_time := 0.0
 var reload_duration := 2.0
@@ -70,16 +74,98 @@ func _ready() -> void:
     randomize()
     _make_environment()
     _make_site()
+    _make_site_details()
     _make_player()
     _make_workers()
     _make_ui()
     _request_realistic_worker_model()
 
 
+func _cycle_weapon() -> void:
+    if is_reloading:
+        return
+    weapon_index = (weapon_index + 1) % weapon_names.size()
+    weapon_mag_capacity = [30, 25, 8, 20][weapon_index]
+    weapon_damage_scale = [1.0, 0.72, 1.65, 1.28][weapon_index]
+    reload_duration = [2.0, 1.65, 2.8, 2.25][weapon_index]
+    magazine_ammo = weapon_mag_capacity
+    reserve_ammo = [500, 500, 80, 240][weapon_index]
+    is_aiming = false
+    weapon_rest_position = Vector3(0.28, -0.25, -0.55)
+    if weapon_holder != null:
+        camera.remove_child(weapon_holder)
+        weapon_holder.queue_free()
+    weapon_holder = null
+    weapon_magazine = null
+    weapon_bolt = null
+    weapon_muzzle_flash = null
+    weapon_flash_light = null
+    _attach_weapon_model()
+    _update_ammo_ui()
+    if status_label != null:
+        status_label.text = "АРСЕНАЛ | " + weapon_names[weapon_index]
+
+
+func _make_site_details() -> void:
+    _static_box("Container_Blue", Vector3(-33, 1.35, 7), Vector3(10, 2.7, 3), Color(0.18, 0.29, 0.36))
+    _static_box("Container_Olive", Vector3(32, 1.35, -8), Vector3(9, 2.7, 3), Color(0.27, 0.32, 0.24))
+    _static_box("WorkshopCanopy", Vector3(7, 3.4, 17), Vector3(13, 0.25, 7), Color(0.22, 0.25, 0.27))
+    _static_box("WorkshopPillar_A", Vector3(1, 1.7, 14), Vector3(0.25, 3.4, 0.25), Color(0.28, 0.30, 0.30))
+    _static_box("WorkshopPillar_B", Vector3(13, 1.7, 14), Vector3(0.25, 3.4, 0.25), Color(0.28, 0.30, 0.30))
+    for i in range(6):
+        var x := -18.0 + float(i) * 7.0
+        _static_box("SafetyBarrier_%02d" % i, Vector3(x, 0.55, -12), Vector3(3.2, 1.1, 0.55), Color(0.72, 0.43, 0.12))
+        _static_box("BarrierStripe_%02d" % i, Vector3(x, 0.57, -11.70), Vector3(3.0, 0.12, 0.025), Color(0.92, 0.82, 0.48))
+    for i in range(5):
+        var x := -20.0 + float(i) * 10.0
+        _make_range_target(Vector3(x, 0.0, -35.0), i)
+    for pos in [Vector3(-34, 0, -28), Vector3(34, 0, 27), Vector3(-34, 0, 27), Vector3(34, 0, -28)]:
+        _make_floodlight(pos)
+    for i in range(8):
+        var x := -28.0 + float(i % 4) * 18.0
+        var z := 12.0 if i < 4 else -5.0
+        _static_box("EquipmentCase_%02d" % i, Vector3(x, 0.45, z), Vector3(1.1, 0.9, 0.8), Color(0.22, 0.28, 0.25))
+        _static_box("EquipmentCase_Lid_%02d" % i, Vector3(x, 0.93, z), Vector3(1.16, 0.08, 0.84), Color(0.34, 0.39, 0.34))
+
+
+func _make_range_target(pos: Vector3, index: int) -> void:
+    _static_box("TargetStand_%02d" % index, pos + Vector3(0, 0.8, 0), Vector3(0.12, 1.6, 0.12), Color(0.20, 0.22, 0.22))
+    var target := MeshInstance3D.new()
+    var panel := BoxMesh.new()
+    panel.size = Vector3(1.1, 1.45, 0.10)
+    target.mesh = panel
+    target.position = pos + Vector3(0, 1.75, 0)
+    target.material_override = _material(Color(0.62, 0.59, 0.48))
+    add_child(target)
+    var center := MeshInstance3D.new()
+    var disc := CylinderMesh.new()
+    disc.top_radius = 0.22
+    disc.bottom_radius = 0.22
+    disc.height = 0.025
+    center.mesh = disc
+    center.position = pos + Vector3(0, 1.78, -0.065)
+    center.rotation_degrees.x = 90
+    center.material_override = _material(Color(0.72, 0.16, 0.12))
+    add_child(center)
+
+
+func _make_floodlight(pos: Vector3) -> void:
+    _static_box("FloodlightPole", pos + Vector3(0, 4.0, 0), Vector3(0.16, 8.0, 0.16), Color(0.16, 0.19, 0.20))
+    _static_box("FloodlightHead", pos + Vector3(0, 7.8, -0.15), Vector3(0.9, 0.38, 0.25), Color(0.72, 0.73, 0.67))
+    var lamp := OmniLight3D.new()
+    lamp.position = pos + Vector3(0, 7.3, -0.2)
+    lamp.light_color = Color(0.78, 0.86, 1.0)
+    lamp.light_energy = 0.65
+    lamp.omni_range = 15.0
+    lamp.shadow_enabled = false
+    add_child(lamp)
+
+
 func _material(color: Color) -> StandardMaterial3D:
     var m := StandardMaterial3D.new()
     m.albedo_color = color
-    m.roughness = 0.82
+    m.roughness = 0.72
+    m.metallic = 0.08
     return m
 
 
@@ -97,17 +183,28 @@ func _make_environment() -> void:
     sky.sky_material = sky_mat
 
     env.sky = sky
-    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
     env.ambient_light_color = Color(0.68, 0.72, 0.76)
-    env.ambient_light_energy = 0.75
+    env.ambient_light_energy = 0.9
     env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    env.ssao_enabled = true
+    env.ssao_radius = 1.6
+    env.ssao_intensity = 1.25
+    env.glow_enabled = true
+    env.glow_intensity = 0.22
+    env.fog_enabled = true
+    env.fog_light_color = Color(0.58, 0.64, 0.68)
+    env.fog_density = 0.0035
     world_env.environment = env
     add_child(world_env)
 
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-48, -28, 0)
-    sun.light_energy = 1.15
-    sun.shadow_enabled = false
+    sun.light_energy = 1.25
+    sun.shadow_enabled = true
+    sun.directional_shadow_max_distance = 65.0
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+    sun.directional_shadow_split_1 = 0.18
     add_child(sun)
 
 
@@ -245,6 +342,11 @@ func _make_workers() -> void:
         Color(0.24, 0.43, 0.30)
     ]
 
+    starts.append_array([
+        Vector3(-31, 1, 5), Vector3(30, 1, 12),
+        Vector3(8, 1, -30), Vector3(-8, 1, 27),
+        Vector3(31, 1, -4), Vector3(-30, 1, -7)
+    ])
     for i in range(starts.size()):
         _create_worker(i, starts[i], uniforms[i % uniforms.size()])
 
@@ -351,7 +453,11 @@ func _create_worker(index: int, start: Vector3, uniform_color: Color) -> void:
         "organs": {"brain": 100.0, "lungs": 100.0, "heart": 100.0, "liver": 100.0},
         "ragdolled": false,
         "downed": false,
-        "health_label": hp_label
+        "health_label": hp_label,
+        "work_speed": randf_range(0.82, 1.16),
+        "alertness": randf_range(0.9, 1.25),
+        "model_scale": randf_range(0.97, 1.04),
+        "role": ["ТЕХНИК", "ИНЖЕНЕР", "ОПЕРАТОР", "МЕХАНИК"][index % 4]
     }
 
 
@@ -434,6 +540,9 @@ func _install_realistic_worker_model(bytes: PackedByteArray) -> bool:
             continue
 
         model.name = "RealisticWorkerModel"
+        var model_key := npc.get_instance_id()
+        if worker_data.has(model_key):
+            model.scale = Vector3.ONE * float(worker_data[model_key].get("model_scale", 1.0))
         npc.add_child(model)
 
         # Remove the old procedural body and limb pivots completely.
@@ -577,6 +686,10 @@ func _make_ui() -> void:
     health_bar.show_percentage = false
     root.add_child(health_bar)
 
+    var weapon_btn := _button(root, "СМЕНА ОРУЖИЯ", Vector2(-278, -368), Vector2(126, 48))
+    _dock_button(weapon_btn)
+    weapon_btn.pressed.connect(_cycle_weapon)
+
     var fire_btn := _button(root, "ОГОНЬ", Vector2(-142, -250), Vector2(126, 54))
     _dock_button(fire_btn)
     fire_btn.pressed.connect(_fire_weapon)
@@ -691,7 +804,7 @@ func _physics_process(delta: float) -> void:
         var reload_progress := 1.0 - clampf(reload_time / reload_duration, 0.0, 1.0)
         _animate_weapon_reload(reload_progress)
         if reload_time <= 0.0:
-            var needed := 30 - magazine_ammo
+            var needed := weapon_mag_capacity - magazine_ammo
             var loaded := mini(needed, reserve_ammo)
             magazine_ammo += loaded
             reserve_ammo -= loaded
@@ -733,7 +846,7 @@ func _update_workers(delta: float) -> void:
         var distance := npc.global_position.distance_to(player.global_position)
         var state: String = data["state"]
 
-        if alarm_active or distance < 5.0:
+        if alarm_active or distance < 5.0 * float(data.get("alertness", 1.0)):
             if state != "evacuate":
                 data["state"] = "evacuate"
                 data["target"] = _nearest_safe_point(npc.global_position)
@@ -761,10 +874,10 @@ func _update_workers(delta: float) -> void:
                 target = data["target"]
 
             var work_leg_penalty := 0.55 if data.get("fractures", []).has("left_leg") or data.get("fractures", []).has("right_leg") else 1.0
-            _walk_npc(npc, target, NPC_SPEED * work_leg_penalty, delta, data)
+            _walk_npc(npc, target, NPC_SPEED * work_leg_penalty * float(data.get("work_speed", 1.0)), delta, data)
         else:
             var evacuate_leg_penalty := 0.55 if data.get("fractures", []).has("left_leg") or data.get("fractures", []).has("right_leg") else 1.0
-            _walk_npc(npc, data["target"], NPC_SPEED * 1.55 * evacuate_leg_penalty, delta, data)
+            _walk_npc(npc, data["target"], NPC_SPEED * 1.55 * evacuate_leg_penalty * float(data.get("work_speed", 1.0)), delta, data)
 
             if npc.global_position.distance_to(data["target"]) < 1.2:
                 npc.velocity.x = 0.0
@@ -965,7 +1078,7 @@ func _look(delta: Vector2) -> void:
 
 func _update_ammo_ui() -> void:
     if ammo_label != null:
-        ammo_label.text = "ПАТРОНЫ  %02d / %03d" % [magazine_ammo, reserve_ammo]
+        ammo_label.text = "%s  %02d / %03d" % [weapon_names[weapon_index], magazine_ammo, reserve_ammo]
 
 
 func _fire_weapon() -> void:
@@ -975,9 +1088,10 @@ func _fire_weapon() -> void:
         _reload_weapon()
         return
     magazine_ammo -= 1
-    fire_cooldown = 0.12
+    fire_cooldown = [0.12, 0.075, 0.72, 0.19][weapon_index]
     _perform_shot_raycast()
-    recoil_pitch = minf(recoil_pitch + (0.035 if is_aiming else 0.065), 0.16)
+    var recoil_factor := [1.0, 0.68, 1.8, 1.25][weapon_index]
+    recoil_pitch = minf(recoil_pitch + (0.035 if is_aiming else 0.065) * recoil_factor, 0.22)
     recoil_yaw += randf_range(-0.012, 0.012)
     if weapon_holder != null:
         weapon_holder.position.y -= 0.045
@@ -1029,6 +1143,7 @@ func _perform_shot_raycast() -> void:
         damage = 22.0
     else:
         damage = 18.0
+    damage *= weapon_damage_scale
 
     last_hit_npc = npc
     var organs: Dictionary = data.get("organs", {})
@@ -1205,7 +1320,7 @@ func _use_medkit() -> void:
 
 
 func _reload_weapon() -> void:
-    if is_reloading or magazine_ammo >= 30 or reserve_ammo <= 0:
+    if is_reloading or magazine_ammo >= weapon_mag_capacity or reserve_ammo <= 0:
         return
     is_aiming = false
     is_reloading = true
@@ -1252,14 +1367,15 @@ func _attach_weapon_model() -> void:
     weapon_holder.position = weapon_rest_position
     camera.add_child(weapon_holder)
 
-    var receiver := Color(0.105, 0.12, 0.13)
-    var polymer := Color(0.075, 0.085, 0.08)
+    var receiver := [Color(0.105, 0.12, 0.13), Color(0.075, 0.09, 0.10), Color(0.16, 0.14, 0.11), Color(0.12, 0.13, 0.14)][weapon_index]
+    var polymer := [Color(0.075, 0.085, 0.08), Color(0.045, 0.055, 0.06), Color(0.20, 0.17, 0.12), Color(0.07, 0.075, 0.08)][weapon_index]
     var metal := Color(0.24, 0.26, 0.25)
     var sight_glass := Color(0.18, 0.34, 0.31)
+    var barrel_scale := [1.0, 0.72, 0.66, 1.28][weapon_index]
 
     _weapon_box(weapon_holder, "UpperReceiver", Vector3(0, 0, -0.28), Vector3(0.17, 0.15, 0.42), receiver)
     _weapon_box(weapon_holder, "LowerReceiver", Vector3(0, -0.105, -0.25), Vector3(0.16, 0.12, 0.34), metal)
-    _weapon_box(weapon_holder, "Handguard", Vector3(0, 0.005, -0.58), Vector3(0.19, 0.17, 0.43), polymer)
+    _weapon_box(weapon_holder, "Handguard", Vector3(0, 0.005, -0.58 * barrel_scale), Vector3(0.19, 0.17, 0.43 * barrel_scale), polymer)
     _weapon_box(weapon_holder, "StockTube", Vector3(0, 0.015, 0.055), Vector3(0.095, 0.095, 0.25), metal)
     _weapon_box(weapon_holder, "ShoulderStock", Vector3(0, 0.015, 0.22), Vector3(0.14, 0.22, 0.25), polymer)
     _weapon_box(weapon_holder, "StockPad", Vector3(0, 0.015, 0.35), Vector3(0.15, 0.23, 0.035), metal)
@@ -1270,8 +1386,17 @@ func _attach_weapon_model() -> void:
     weapon_holder.add_child(weapon_magazine)
     _weapon_box(weapon_magazine, "MagazineBody", Vector3.ZERO, Vector3(0.12, 0.34, 0.17), metal)
     _weapon_box(weapon_magazine, "MagazineFloorplate", Vector3(0, -0.175, 0), Vector3(0.13, 0.035, 0.18), polymer)
-    _weapon_cylinder(weapon_holder, "Barrel", Vector3(0, 0.015, -0.91), 0.027, 0.55, metal)
-    _weapon_cylinder(weapon_holder, "Muzzle", Vector3(0, 0.015, -1.19), 0.038, 0.075, receiver)
+    _weapon_cylinder(weapon_holder, "Barrel", Vector3(0, 0.015, -0.91 * barrel_scale), 0.027 if weapon_index != 2 else 0.043, 0.55 * barrel_scale, metal)
+    _weapon_cylinder(weapon_holder, "Muzzle", Vector3(0, 0.015, -1.19 * barrel_scale), 0.038 if weapon_index != 2 else 0.052, 0.075, receiver)
+    if weapon_index == 1:
+        _weapon_box(weapon_holder, "PDW_Foregrip", Vector3(0, -0.16, -0.55), Vector3(0.08, 0.20, 0.10), polymer)
+        _weapon_cylinder(weapon_holder, "PDW_Suppressor", Vector3(0, 0.015, -1.30), 0.045, 0.22, metal)
+    elif weapon_index == 2:
+        _weapon_cylinder(weapon_holder, "Shotgun_Tube", Vector3(0, -0.12, -0.67), 0.035, 0.62, metal)
+        _weapon_box(weapon_holder, "Shotgun_Pump", Vector3(0, -0.10, -0.60), Vector3(0.20, 0.12, 0.24), polymer)
+    elif weapon_index == 3:
+        _weapon_cylinder(weapon_holder, "DMR_Scope", Vector3(0, 0.24, -0.30), 0.055, 0.30, metal)
+        _weapon_cylinder(weapon_holder, "DMR_ScopeLens", Vector3(0, 0.24, -0.14), 0.06, 0.025, sight_glass)
     _weapon_box(weapon_holder, "TopRail", Vector3(0, 0.105, -0.43), Vector3(0.075, 0.025, 0.66), metal)
     _weapon_box(weapon_holder, "FrontSight", Vector3(0, 0.17, -0.77), Vector3(0.035, 0.12, 0.045), metal)
     _weapon_box(weapon_holder, "RearSight", Vector3(0, 0.17, -0.12), Vector3(0.09, 0.08, 0.055), metal)

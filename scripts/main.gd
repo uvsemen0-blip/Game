@@ -22,6 +22,7 @@ var yaw := 0.0
 var pitch := -0.08
 
 var asphalt_material: StandardMaterial3D
+var surface_noise_texture: NoiseTexture2D
 var workers: Array[CharacterBody3D] = []
 var worker_data: Dictionary = {}
 var props: Array[RigidBody3D] = []
@@ -182,6 +183,29 @@ func _make_asphalt_material() -> StandardMaterial3D:
     return material
 
 
+func _textured_surface_material(color: Color, is_metal: bool = false) -> StandardMaterial3D:
+    if surface_noise_texture == null:
+        var noise := FastNoiseLite.new()
+        noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+        noise.frequency = 0.055
+        noise.fractal_octaves = 3
+        noise.fractal_gain = 0.52
+        surface_noise_texture = NoiseTexture2D.new()
+        surface_noise_texture.width = 512
+        surface_noise_texture.height = 512
+        surface_noise_texture.seamless = true
+        surface_noise_texture.noise = noise
+
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.albedo_texture = surface_noise_texture
+    material.roughness = 0.84 if not is_metal else 0.58
+    material.metallic = 0.04 if not is_metal else 0.32
+    material.uv1_triplanar = true
+    material.uv1_scale = Vector3(0.32, 0.32, 0.32)
+    return material
+
+
 func _material(color: Color) -> StandardMaterial3D:
     var m := StandardMaterial3D.new()
     m.albedo_color = color
@@ -242,6 +266,8 @@ func _static_box(n: String, pos: Vector3, size: Vector3, color: Color) -> void:
         if asphalt_material == null:
             asphalt_material = _make_asphalt_material()
         mesh.material_override = asphalt_material
+    elif n in ["Checkpoint", "Checkpoint_roof", "Hangar", "Hangar_roof", "HangarDoor", "Warehouse", "Warehouse_roof", "ControlRoom", "ControlRoom_roof", "Container_Blue", "Container_Olive", "TestPad"]:
+        mesh.material_override = _textured_surface_material(color, n.contains("Container"))
     else:
         mesh.material_override = _material(color)
     body.add_child(mesh)

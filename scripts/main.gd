@@ -1,26 +1,29 @@
 
 extends Node3D
 
-# Pocket Physics Sandbox — active test range
+# Pocket Physics Sandbox — Living Test Range
 # Godot 4.3
 
 const WALK_SPEED := 4.8
 const LOOK_SENS := 0.004
+const NPC_SPEED := 1.8
 const MAX_PROPS := 28
-const NPC_SPEED := 2.0
 
 var player: CharacterBody3D
 var camera: Camera3D
 var pitch_pivot: Node3D
+
 var move_vector := Vector2.ZERO
-var look_finger := -1
 var move_finger := -1
+var look_finger := -1
 var last_look := Vector2.ZERO
 var yaw := 0.0
 var pitch := -0.08
-var props: Array[RigidBody3D] = []
+
 var workers: Array[CharacterBody3D] = []
 var worker_data: Dictionary = {}
+var props: Array[RigidBody3D] = []
+
 var alarm_active := false
 var alarm_time := 0.0
 var status_label: Label
@@ -29,12 +32,19 @@ var joystick_knob: Control
 
 
 func _ready() -> void:
+    randomize()
     _make_environment()
     _make_site()
     _make_player()
     _make_workers()
     _make_ui()
-    Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _material(color: Color) -> StandardMaterial3D:
+    var m := StandardMaterial3D.new()
+    m.albedo_color = color
+    m.roughness = 0.82
+    return m
 
 
 func _make_environment() -> void:
@@ -49,6 +59,7 @@ func _make_environment() -> void:
     sky_mat.ground_bottom_color = Color(0.20, 0.24, 0.22)
     sky_mat.ground_horizon_color = Color(0.48, 0.52, 0.49)
     sky.sky_material = sky_mat
+
     env.sky = sky
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color = Color(0.68, 0.72, 0.76)
@@ -62,46 +73,6 @@ func _make_environment() -> void:
     sun.light_energy = 1.15
     sun.shadow_enabled = false
     add_child(sun)
-
-
-func _make_site() -> void:
-    _static_box("Асфальт", Vector3(0, -0.25, 0), Vector3(90, 0.5, 90), Color(0.22, 0.25, 0.25))
-    _static_box("Дорожная полоса", Vector3(0, 0.015, 0), Vector3(9, 0.03, 76), Color(0.30, 0.32, 0.31))
-
-    for z in range(-32, 34, 8):
-        _static_box("Разметка", Vector3(0, 0.04, float(z)), Vector3(0.18, 0.025, 3.2), Color(0.88, 0.83, 0.55))
-
-    for x in range(-40, 41, 4):
-        _static_box("Секция ограждения", Vector3(float(x), 1.25, -40), Vector3(3.8, 2.5, 0.12), Color(0.30, 0.36, 0.34))
-        _static_box("Секция ограждения", Vector3(float(x), 1.25, 40), Vector3(3.8, 2.5, 0.12), Color(0.30, 0.36, 0.34))
-
-    for z in range(-36, 37, 4):
-        _static_box("Боковое ограждение", Vector3(-40, 1.25, float(z)), Vector3(0.12, 2.5, 3.8), Color(0.30, 0.36, 0.34))
-        _static_box("Боковое ограждение", Vector3(40, 1.25, float(z)), Vector3(0.12, 2.5, 3.8), Color(0.30, 0.36, 0.34))
-
-    _building("КПП", Vector3(-25, 0, 26), Vector3(9, 4.2, 7), Color(0.63, 0.66, 0.63))
-    _static_box("Шлагбаум", Vector3(-16, 1.8, 26), Vector3(8, 0.18, 0.22), Color(0.88, 0.72, 0.16))
-
-    _building("Главный ангар", Vector3(23, 0, -23), Vector3(24, 8, 18), Color(0.48, 0.53, 0.54))
-    _static_box("Ворота ангара", Vector3(23, 2.4, -13.8), Vector3(9, 4.8, 0.25), Color(0.20, 0.26, 0.29))
-
-    _building("Склад", Vector3(-25, 0, -20), Vector3(14, 5, 12), Color(0.58, 0.57, 0.49))
-    _building("Диспетчерская", Vector3(24, 0, 22), Vector3(13, 5, 10), Color(0.65, 0.68, 0.66))
-
-    _static_box("Испытательная плита", Vector3(0, 0.08, -22), Vector3(27, 0.16, 20), Color(0.43, 0.45, 0.44))
-
-    for i in range(5):
-        _static_box("Бетонный барьер", Vector3(-10 + i * 5, 0.55, -28), Vector3(2.4, 1.1, 0.65), Color(0.58, 0.57, 0.50))
-
-    _static_box("Пандус", Vector3(0, 0.35, -8), Vector3(5, 0.7, 3), Color(0.42, 0.45, 0.44))
-
-    for p in [Vector3(-12, 0.8, 12), Vector3(12, 0.8, 12), Vector3(-13, 0.8, -8), Vector3(13, 0.8, -8)]:
-        _static_box("Защитный блок", p, Vector3(2.0, 1.6, 1.2), Color(0.55, 0.55, 0.49))
-
-
-func _building(n: String, pos: Vector3, size: Vector3, color: Color) -> void:
-    _static_box(n, pos + Vector3(0, size.y * 0.5, 0), size, color)
-    _static_box(n + " крыша", pos + Vector3(0, size.y + 0.12, 0), Vector3(size.x + 0.4, 0.24, size.z + 0.4), Color(0.25, 0.30, 0.32))
 
 
 func _static_box(n: String, pos: Vector3, size: Vector3, color: Color) -> void:
@@ -125,17 +96,77 @@ func _static_box(n: String, pos: Vector3, size: Vector3, color: Color) -> void:
     add_child(body)
 
 
+func _building(n: String, pos: Vector3, size: Vector3, color: Color) -> void:
+    _static_box(n, pos + Vector3(0, size.y * 0.5, 0), size, color)
+    _static_box(n + "_roof", pos + Vector3(0, size.y + 0.12, 0),
+        Vector3(size.x + 0.4, 0.24, size.z + 0.4),
+        Color(0.25, 0.30, 0.32))
+
+
+func _make_site() -> void:
+    _static_box("Asphalt", Vector3(0, -0.25, 0),
+        Vector3(90, 0.5, 90), Color(0.22, 0.25, 0.25))
+
+    _static_box("Road", Vector3(0, 0.015, 0),
+        Vector3(9, 0.03, 76), Color(0.30, 0.32, 0.31))
+
+    for z in range(-32, 34, 8):
+        _static_box("RoadMark", Vector3(0, 0.04, float(z)),
+            Vector3(0.18, 0.025, 3.2), Color(0.88, 0.83, 0.55))
+
+    for x in range(-40, 41, 4):
+        _static_box("Fence", Vector3(float(x), 1.25, -40),
+            Vector3(3.8, 2.5, 0.12), Color(0.30, 0.36, 0.34))
+        _static_box("Fence", Vector3(float(x), 1.25, 40),
+            Vector3(3.8, 2.5, 0.12), Color(0.30, 0.36, 0.34))
+
+    for z in range(-36, 37, 4):
+        _static_box("Fence", Vector3(-40, 1.25, float(z)),
+            Vector3(0.12, 2.5, 3.8), Color(0.30, 0.36, 0.34))
+        _static_box("Fence", Vector3(40, 1.25, float(z)),
+            Vector3(0.12, 2.5, 3.8), Color(0.30, 0.36, 0.34))
+
+    _building("Checkpoint", Vector3(-25, 0, 26),
+        Vector3(9, 4.2, 7), Color(0.63, 0.66, 0.63))
+
+    _static_box("BarrierArm", Vector3(-16, 1.8, 26),
+        Vector3(8, 0.18, 0.22), Color(0.88, 0.72, 0.16))
+
+    _building("Hangar", Vector3(23, 0, -23),
+        Vector3(24, 8, 18), Color(0.48, 0.53, 0.54))
+
+    _static_box("HangarDoor", Vector3(23, 2.4, -13.8),
+        Vector3(9, 4.8, 0.25), Color(0.20, 0.26, 0.29))
+
+    _building("Warehouse", Vector3(-25, 0, -20),
+        Vector3(14, 5, 12), Color(0.58, 0.57, 0.49))
+
+    _building("ControlRoom", Vector3(24, 0, 22),
+        Vector3(13, 5, 10), Color(0.65, 0.68, 0.66))
+
+    _static_box("TestPad", Vector3(0, 0.08, -22),
+        Vector3(27, 0.16, 20), Color(0.43, 0.45, 0.44))
+
+    for i in range(5):
+        _static_box("ConcreteBlock",
+            Vector3(-10 + i * 5, 0.55, -28),
+            Vector3(2.4, 1.1, 0.65), Color(0.58, 0.57, 0.50))
+
+    _static_box("Ramp", Vector3(0, 0.35, -8),
+        Vector3(5, 0.7, 3), Color(0.42, 0.45, 0.44))
+
+
 func _make_player() -> void:
     player = CharacterBody3D.new()
-    player.name = "Игрок"
-    player.position = Vector3(0, 1.0, 29)
+    player.name = "Player"
+    player.position = Vector3(0, 1, 29)
 
-    var collision := CollisionShape3D.new()
+    var col := CollisionShape3D.new()
     var capsule := CapsuleShape3D.new()
     capsule.radius = 0.34
     capsule.height = 1.8
-    collision.shape = capsule
-    player.add_child(collision)
+    col.shape = capsule
+    player.add_child(col)
     add_child(player)
 
     pitch_pivot = Node3D.new()
@@ -143,10 +174,22 @@ func _make_player() -> void:
     player.add_child(pitch_pivot)
 
     camera = Camera3D.new()
-    camera.current = true
     camera.fov = 78.0
     camera.near = 0.05
     pitch_pivot.add_child(camera)
+    camera.make_current()
+
+
+func _make_limb(parent: Node3D, size: Vector3, color: Color) -> MeshInstance3D:
+    var mesh := MeshInstance3D.new()
+    var capsule := CapsuleMesh.new()
+    capsule.radius = size.x
+    capsule.height = size.y
+    mesh.mesh = capsule
+    mesh.material_override = _material(color)
+    mesh.position.y = -size.y * 0.5
+    parent.add_child(mesh)
+    return mesh
 
 
 func _make_workers() -> void:
@@ -159,45 +202,92 @@ func _make_workers() -> void:
         Vector3(-5, 1, 8)
     ]
 
+    var uniforms := [
+        Color(0.20, 0.38, 0.58),
+        Color(0.65, 0.48, 0.20),
+        Color(0.24, 0.43, 0.30)
+    ]
+
     for i in range(starts.size()):
-        var npc := CharacterBody3D.new()
-        npc.name = "Сотрудник_%02d" % (i + 1)
-        npc.position = starts[i]
+        _create_worker(i, starts[i], uniforms[i % uniforms.size()])
 
-        var col := CollisionShape3D.new()
-        var cap := CapsuleShape3D.new()
-        cap.radius = 0.30
-        cap.height = 1.7
-        col.shape = cap
-        npc.add_child(col)
 
-        var body := MeshInstance3D.new()
-        var body_mesh := CapsuleMesh.new()
-        body_mesh.radius = 0.30
-        body_mesh.height = 1.7
-        body.mesh = body_mesh
-        body.position.y = 0.85
-        body.material_override = _material([Color(0.22, 0.38, 0.52), Color(0.55, 0.48, 0.28), Color(0.28, 0.42, 0.32)][i % 3])
-        npc.add_child(body)
+func _create_worker(index: int, start: Vector3, uniform_color: Color) -> void:
+    var npc := CharacterBody3D.new()
+    npc.name = "Worker_%02d" % (index + 1)
+    npc.position = start
 
-        var head := MeshInstance3D.new()
-        var head_mesh := SphereMesh.new()
-        head_mesh.radius = 0.19
-        head_mesh.height = 0.38
-        head.mesh = head_mesh
-        head.position.y = 1.72
-        head.material_override = _material(Color(0.72, 0.56, 0.43))
-        npc.add_child(head)
+    var col := CollisionShape3D.new()
+    var cap := CapsuleShape3D.new()
+    cap.radius = 0.30
+    cap.height = 1.75
+    col.shape = cap
+    npc.add_child(col)
 
-        add_child(npc)
-        workers.append(npc)
+    var torso := MeshInstance3D.new()
+    var torso_mesh := CapsuleMesh.new()
+    torso_mesh.radius = 0.31
+    torso_mesh.height = 0.9
+    torso.mesh = torso_mesh
+    torso.position.y = 1.15
+    torso.material_override = _material(uniform_color)
+    npc.add_child(torso)
 
-        worker_data[npc.get_instance_id()] = {
-            "state": "work",
-            "target": _random_waypoint(starts[i]),
-            "wait": randf_range(1.0, 4.0),
-            "home": starts[i]
-        }
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.18
+    head_mesh.height = 0.36
+    head.mesh = head_mesh
+    head.position.y = 1.78
+    head.material_override = _material(Color(0.72, 0.56, 0.43))
+    npc.add_child(head)
+
+    var helmet := MeshInstance3D.new()
+    var helmet_mesh := SphereMesh.new()
+    helmet_mesh.radius = 0.22
+    helmet_mesh.height = 0.16
+    helmet_mesh.radial_segments = 8
+    helmet.mesh = helmet_mesh
+    helmet.position.y = 1.98
+    helmet.material_override = _material(Color(0.92, 0.72, 0.12))
+    npc.add_child(helmet)
+
+    var left_arm := Node3D.new()
+    left_arm.position = Vector3(-0.34, 1.48, 0)
+    npc.add_child(left_arm)
+    _make_limb(left_arm, Vector3(0.105, 0.65, 0), uniform_color)
+
+    var right_arm := Node3D.new()
+    right_arm.position = Vector3(0.34, 1.48, 0)
+    npc.add_child(right_arm)
+    _make_limb(right_arm, Vector3(0.105, 0.65, 0), uniform_color)
+
+    var left_leg := Node3D.new()
+    left_leg.position = Vector3(-0.14, 0.82, 0)
+    npc.add_child(left_leg)
+    _make_limb(left_leg, Vector3(0.12, 0.78, 0), Color(0.18, 0.20, 0.22))
+
+    var right_leg := Node3D.new()
+    right_leg.position = Vector3(0.14, 0.82, 0)
+    npc.add_child(right_leg)
+    _make_limb(right_leg, Vector3(0.12, 0.78, 0), Color(0.18, 0.20, 0.22))
+
+    add_child(npc)
+    workers.append(npc)
+
+    worker_data[npc.get_instance_id()] = {
+        "state": "work",
+        "target": _random_waypoint(start),
+        "home": start,
+        "wait": randf_range(1.0, 4.0),
+        "phase": randf() * 6.28,
+        "left_arm": left_arm,
+        "right_arm": right_arm,
+        "left_leg": left_leg,
+        "right_leg": right_leg,
+        "look_time": randf_range(1.0, 3.0),
+        "look_direction": 0.0
+    }
 
 
 func _random_waypoint(origin: Vector3) -> Vector3:
@@ -258,7 +348,7 @@ func _make_ui() -> void:
     var spawn_btn := _button(root, "ЯЩИК", Vector2(-142, -190), Vector2(126, 48))
     spawn_btn.anchor_left = 1.0
     spawn_btn.anchor_right = 1.0
-    spawn_btn.pressed.connect(_spawn_crate_in_front)
+    spawn_btn.pressed.connect(_spawn_crate)
 
     var alarm_btn := _button(root, "ТРЕВОГА", Vector2(-142, -132), Vector2(126, 48))
     alarm_btn.anchor_left = 1.0
@@ -289,13 +379,6 @@ func _button(parent: Control, caption: String, pos: Vector2, size: Vector2) -> B
     return b
 
 
-func _material(color: Color) -> StandardMaterial3D:
-    var m := StandardMaterial3D.new()
-    m.albedo_color = color
-    m.roughness = 0.82
-    return m
-
-
 func _physics_process(delta: float) -> void:
     if player == null:
         return
@@ -319,8 +402,7 @@ func _physics_process(delta: float) -> void:
     if alarm_active:
         alarm_time -= delta
         if alarm_time <= 0.0:
-            alarm_active = false
-            status_label.text = "ИСПЫТАТЕЛЬНЫЙ ПОЛИГОН | ТРЕВОГА СНЯТА"
+            _clear_alarm()
 
     _update_workers(delta)
 
@@ -340,6 +422,7 @@ func _update_workers(delta: float) -> void:
                 data["state"] = "evacuate"
                 data["target"] = _nearest_safe_point(npc.global_position)
                 data["wait"] = 0.0
+                data["look_direction"] = 0.0
         elif state == "evacuate" and not alarm_active:
             data["state"] = "work"
             data["target"] = data["home"]
@@ -349,16 +432,21 @@ func _update_workers(delta: float) -> void:
 
         if state == "work":
             data["wait"] = float(data["wait"]) - delta
-            var target: Vector3 = data["target"]
+            data["look_time"] = float(data["look_time"]) - delta
 
+            if float(data["look_time"]) <= 0.0:
+                data["look_direction"] = randf_range(-0.7, 0.7)
+                data["look_time"] = randf_range(2.0, 5.0)
+
+            var target: Vector3 = data["target"]
             if npc.global_position.distance_to(target) < 1.0 or float(data["wait"]) <= 0.0:
                 data["target"] = _random_waypoint(npc.global_position)
                 data["wait"] = randf_range(2.0, 5.0)
                 target = data["target"]
 
-            _walk_npc(npc, target, NPC_SPEED, delta)
+            _walk_npc(npc, target, NPC_SPEED, delta, data)
         else:
-            _walk_npc(npc, data["target"], NPC_SPEED * 1.55, delta)
+            _walk_npc(npc, data["target"], NPC_SPEED * 1.55, delta, data)
 
             if npc.global_position.distance_to(data["target"]) < 1.2:
                 npc.velocity.x = 0.0
@@ -369,10 +457,11 @@ func _update_workers(delta: float) -> void:
                     data["target"] = data["home"]
                     data["wait"] = 3.0
 
+        _animate_worker(data, npc, delta)
         worker_data[key] = data
 
 
-func _walk_npc(npc: CharacterBody3D, target: Vector3, speed: float, delta: float) -> void:
+func _walk_npc(npc: CharacterBody3D, target: Vector3, speed: float, delta: float, data: Dictionary) -> void:
     var flat := Vector3(
         target.x - npc.global_position.x,
         0,
@@ -394,6 +483,33 @@ func _walk_npc(npc: CharacterBody3D, target: Vector3, speed: float, delta: float
         npc.velocity.y = -0.4
 
     npc.move_and_slide()
+
+
+func _animate_worker(data: Dictionary, npc: CharacterBody3D, delta: float) -> void:
+    var moving := Vector2(npc.velocity.x, npc.velocity.z).length() > 0.25
+    var phase := float(data["phase"])
+
+    if moving:
+        phase += delta * (9.0 if data["state"] == "evacuate" else 6.0)
+        var swing := sin(phase) * 0.55
+        (data["left_arm"] as Node3D).rotation.x = swing
+        (data["right_arm"] as Node3D).rotation.x = -swing
+        (data["left_leg"] as Node3D).rotation.x = -swing
+        (data["right_leg"] as Node3D).rotation.x = swing
+    else:
+        phase += delta * 1.5
+        (data["left_arm"] as Node3D).rotation.x = move_toward(
+            (data["left_arm"] as Node3D).rotation.x, 0.0, delta * 2.0)
+        (data["right_arm"] as Node3D).rotation.x = move_toward(
+            (data["right_arm"] as Node3D).rotation.x, 0.0, delta * 2.0)
+        (data["left_leg"] as Node3D).rotation.x = move_toward(
+            (data["left_leg"] as Node3D).rotation.x, 0.0, delta * 2.0)
+        (data["right_leg"] as Node3D).rotation.x = move_toward(
+            (data["right_leg"] as Node3D).rotation.x, 0.0, delta * 2.0)
+
+    data["phase"] = phase
+    var look := float(data["look_direction"])
+    npc.rotation.y += look * delta * 0.25
 
 
 func _nearest_safe_point(from: Vector3) -> Vector3:
@@ -424,7 +540,7 @@ func _clear_alarm() -> void:
     status_label.text = "ИСПЫТАТЕЛЬНЫЙ ПОЛИГОН | СМЕНА ИДЁТ"
 
 
-func _spawn_crate_in_front() -> void:
+func _spawn_crate() -> void:
     if props.size() >= MAX_PROPS:
         var old: RigidBody3D = props.pop_front() as RigidBody3D
         if is_instance_valid(old):

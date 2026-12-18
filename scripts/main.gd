@@ -115,7 +115,7 @@ func _make_outer_site_zones() -> void:
     _static_box("GarageDoor", Vector3(39, 1.9, 3.35), Vector3(6.5, 3.8, 0.18), Color(0.16, 0.21, 0.23))
     _building("WestStorage", Vector3(-44, 0, 7), Vector3(7, 3.5, 9), Color(0.48, 0.47, 0.40))
     _building("NorthWorkshop", Vector3(-14, 0, -44), Vector3(13, 4.5, 7), Color(0.40, 0.46, 0.47))
-    _building("SouthServiceBlock", Vector3(16, 0, 44), Vector3(12, 3.6, 6), Color(0.50, 0.53, 0.49))
+    _building("WestResearchLab", Vector3(-43, 0, -29), Vector3(8, 3.8, 9), Color(0.47, 0.50, 0.48))
 
     # Parking bays and lane dividers.
     for i in range(6):

@@ -1,25 +1,31 @@
+
 ; Engine configuration file.
 config_version=5
 
 [application]
+
 config/name="Pocket Physics Sandbox"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/description="Lightweight mobile-first 3D physics sandbox prototype"
 
 [display]
+
 window/size/viewport_width=960
 window/size/viewport_height=540
 window/size/window_width_override=960
 window/size/window_height_override=540
 window/stretch/mode="canvas_items"
 
+[physics]
+
+3d/default_gravity=9.8
+3d/physics_engine="GodotPhysics3D"
+
 [rendering]
+
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
+textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.055, 0.075, 0.10, 1)
-
-[physics]
-3d/default_gravity=9.8
-3d/physics_engine="GodotPhysics3D"

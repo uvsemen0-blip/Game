@@ -29,6 +29,18 @@ var alarm_time := 0.0
 var status_label: Label
 var joystick: Control
 var joystick_knob: Control
+var weapon_holder: Node3D
+var ammo_label: Label
+var magazine_ammo := 30
+var reserve_ammo := 500
+var is_reloading := false
+var reload_time := 0.0
+var reload_duration := 2.0
+var is_aiming := false
+var fire_cooldown := 0.0
+var recoil_pitch := 0.0
+var recoil_yaw := 0.0
+var weapon_rest_position := Vector3(0.28, -0.25, -0.55)
 
 
 func _ready() -> void:
@@ -361,6 +373,30 @@ func _make_ui() -> void:
     reset_btn.anchor_right = 1.0
     reset_btn.pressed.connect(_clear_alarm)
 
+    ammo_label = Label.new()
+    ammo_label.position = Vector2(-190, 12)
+    ammo_label.anchor_left = 1.0
+    ammo_label.anchor_right = 1.0
+    ammo_label.add_theme_font_size_override("font_size", 18)
+    root.add_child(ammo_label)
+    _update_ammo_ui()
+
+    var fire_btn := _button(root, "ОГОНЬ", Vector2(-142, -250), Vector2(126, 54))
+    fire_btn.anchor_left = 1.0
+    fire_btn.anchor_right = 1.0
+    fire_btn.pressed.connect(_fire_weapon)
+
+    var reload_btn := _button(root, "ПЕРЕЗАРЯДКА", Vector2(-142, -310), Vector2(126, 48))
+    reload_btn.anchor_left = 1.0
+    reload_btn.anchor_right = 1.0
+    reload_btn.pressed.connect(_reload_weapon)
+
+    var aim_btn := _button(root, "ПРИЦЕЛ", Vector2(-278, -250), Vector2(126, 54))
+    aim_btn.anchor_left = 1.0
+    aim_btn.anchor_right = 1.0
+    aim_btn.toggle_mode = true
+    aim_btn.toggled.connect(_set_aiming)
+
     var hint := Label.new()
     hint.text = "Слева — движение | Справа — обзор"
     hint.position = Vector2(16, -26)
@@ -406,6 +442,33 @@ func _physics_process(delta: float) -> void:
             _clear_alarm()
 
     _update_workers(delta)
+
+    fire_cooldown = maxf(0.0, fire_cooldown - delta)
+    recoil_pitch = move_toward(recoil_pitch, 0.0, delta * 1.8)
+    recoil_yaw = move_toward(recoil_yaw, 0.0, delta * 1.2)
+    if is_reloading:
+        reload_time -= delta
+        if weapon_holder != null:
+            var reload_progress := 1.0 - clampf(reload_time / reload_duration, 0.0, 1.0)
+            weapon_holder.position.y = weapon_rest_position.y - sin(reload_progress * PI) * 0.16
+            weapon_holder.rotation.x = sin(reload_progress * PI) * 0.22
+        if reload_time <= 0.0:
+            var needed := 30 - magazine_ammo
+            var loaded := mini(needed, reserve_ammo)
+            magazine_ammo += loaded
+            reserve_ammo -= loaded
+            is_reloading = false
+            if weapon_holder != null:
+                weapon_holder.position = weapon_rest_position
+                weapon_holder.rotation = Vector3.ZERO
+            _update_ammo_ui()
+
+    if camera != null:
+        camera.fov = lerpf(camera.fov, 55.0 if is_aiming else 78.0, delta * 9.0)
+        camera.rotation.x = pitch + recoil_pitch
+        camera.rotation.y = recoil_yaw
+        if weapon_holder != null and not is_reloading:
+            weapon_holder.position = weapon_holder.position.lerp(weapon_rest_position + (Vector3(-0.10, 0.06, 0.10) if is_aiming else Vector3.ZERO), delta * 10.0)
 
 
 func _update_workers(delta: float) -> void:
@@ -616,6 +679,41 @@ func _look(delta: Vector2) -> void:
     pitch_pivot.rotation.x = pitch
 
 
+func _update_ammo_ui() -> void:
+    if ammo_label != null:
+        ammo_label.text = "ПАТРОНЫ  %02d / %03d" % [magazine_ammo, reserve_ammo]
+
+
+func _fire_weapon() -> void:
+    if is_reloading or fire_cooldown > 0.0:
+        return
+    if magazine_ammo <= 0:
+        _reload_weapon()
+        return
+    magazine_ammo -= 1
+    fire_cooldown = 0.12
+    recoil_pitch = minf(recoil_pitch + (0.035 if is_aiming else 0.065), 0.16)
+    recoil_yaw += randf_range(-0.012, 0.012)
+    if weapon_holder != null:
+        weapon_holder.position.y -= 0.025
+    _update_ammo_ui()
+
+
+func _reload_weapon() -> void:
+    if is_reloading or magazine_ammo >= 30 or reserve_ammo <= 0:
+        return
+    is_aiming = false
+    is_reloading = true
+    reload_time = reload_duration
+
+
+func _set_aiming(enabled: bool) -> void:
+    if is_reloading:
+        is_aiming = false
+        return
+    is_aiming = enabled
+
+
 func _attach_weapon_model() -> void:
     var model_path := "res://models/ar-15.glb"
     if not ResourceLoader.exists(model_path):
@@ -627,13 +725,13 @@ func _attach_weapon_model() -> void:
         push_warning("Weapon model could not be loaded as a scene.")
         return
 
-    var holder := Node3D.new()
-    holder.name = "WeaponHolder"
-    holder.position = Vector3(0.28, -0.25, -0.55)
-    camera.add_child(holder)
+    weapon_holder = Node3D.new()
+    weapon_holder.name = "WeaponHolder"
+    weapon_holder.position = weapon_rest_position
+    camera.add_child(weapon_holder)
 
     var weapon := packed.instantiate()
     weapon.name = "AR15_Model"
     weapon.scale = Vector3.ONE * 0.12
     weapon.rotation_degrees = Vector3(0, 180, 0)
-    holder.add_child(weapon)
+    weapon_holder.add_child(weapon)

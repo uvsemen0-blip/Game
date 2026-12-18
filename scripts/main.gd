@@ -31,6 +31,10 @@ var joystick: Control
 var joystick_knob: Control
 var weapon_holder: Node3D
 var ammo_label: Label
+var health_label: Label
+var health_bar: ProgressBar
+var player_health := 100.0
+var previous_vertical_speed := 0.0
 var magazine_ammo := 30
 var reserve_ammo := 500
 var is_reloading := false
@@ -285,6 +289,14 @@ func _create_worker(index: int, start: Vector3, uniform_color: Color) -> void:
     npc.add_child(right_leg)
     _make_limb(right_leg, Vector3(0.12, 0.78, 0), Color(0.18, 0.20, 0.22))
 
+    var hp_label := Label3D.new()
+    hp_label.text = "100 / 100"
+    hp_label.position = Vector3(0, 2.25, 0)
+    hp_label.font_size = 32
+    hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    hp_label.visible = false
+    npc.add_child(hp_label)
+
     add_child(npc)
     workers.append(npc)
 
@@ -299,7 +311,10 @@ func _create_worker(index: int, start: Vector3, uniform_color: Color) -> void:
         "left_leg": left_leg,
         "right_leg": right_leg,
         "look_time": randf_range(1.0, 3.0),
-        "look_direction": 0.0
+        "look_direction": 0.0,
+        "health": 100.0,
+        "downed": false,
+        "health_label": hp_label
     }
 
 
@@ -381,6 +396,20 @@ func _make_ui() -> void:
     root.add_child(ammo_label)
     _update_ammo_ui()
 
+    health_label = Label.new()
+    health_label.text = "ЗДОРОВЬЕ 100 / 100"
+    health_label.position = Vector2(16, 40)
+    health_label.add_theme_font_size_override("font_size", 17)
+    root.add_child(health_label)
+
+    health_bar = ProgressBar.new()
+    health_bar.position = Vector2(16, 66)
+    health_bar.size = Vector2(190, 16)
+    health_bar.max_value = 100
+    health_bar.value = 100
+    health_bar.show_percentage = false
+    root.add_child(health_bar)
+
     var fire_btn := _button(root, "ОГОНЬ", Vector2(-142, -250), Vector2(126, 54))
     fire_btn.anchor_left = 1.0
     fire_btn.anchor_right = 1.0
@@ -434,7 +463,11 @@ func _physics_process(delta: float) -> void:
     else:
         player.velocity.y = -0.4
 
+    var impact_speed := previous_vertical_speed
+    previous_vertical_speed = player.velocity.y
     player.move_and_slide()
+    if player.is_on_floor() and impact_speed < -13.0:
+        _damage_player((absf(impact_speed) - 12.0) * 2.2)
 
     if alarm_active:
         alarm_time -= delta
@@ -478,6 +511,8 @@ func _update_workers(delta: float) -> void:
 
         var key := npc.get_instance_id()
         var data: Dictionary = worker_data[key]
+        if bool(data.get("downed", false)):
+            continue
         var distance := npc.global_position.distance_to(player.global_position)
         var state: String = data["state"]
 
@@ -692,11 +727,68 @@ func _fire_weapon() -> void:
         return
     magazine_ammo -= 1
     fire_cooldown = 0.12
+    _perform_shot_raycast()
     recoil_pitch = minf(recoil_pitch + (0.035 if is_aiming else 0.065), 0.16)
     recoil_yaw += randf_range(-0.012, 0.012)
     if weapon_holder != null:
         weapon_holder.position.y -= 0.025
     _update_ammo_ui()
+
+
+func _perform_shot_raycast() -> void:
+    var query := PhysicsRayQueryParameters3D.create(
+        camera.global_position,
+        camera.global_position + -camera.global_basis.z * 100.0
+    )
+    query.exclude = [player.get_rid()]
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    if hit.is_empty():
+        return
+
+    var npc := hit.get("collider") as CharacterBody3D
+    if npc == null or not workers.has(npc):
+        return
+
+    var key := npc.get_instance_id()
+    var data: Dictionary = worker_data[key]
+    if bool(data.get("downed", false)):
+        return
+
+    var hit_position: Vector3 = hit.get("position", npc.global_position)
+    var local_y := npc.to_local(hit_position).y
+    var damage := 34.0
+    if local_y > 1.55:
+        damage = 70.0
+    elif local_y < 0.65:
+        damage = 18.0
+
+    data["health"] = maxf(0.0, float(data["health"]) - damage)
+    var hp_label := data["health_label"] as Label3D
+    hp_label.text = "%d / 100" % int(data["health"])
+    hp_label.visible = true
+
+    if float(data["health"]) <= 0.0:
+        data["downed"] = true
+        data["state"] = "downed"
+        npc.velocity = Vector3.ZERO
+        npc.rotation.x = deg_to_rad(82.0)
+        npc.position.y = 0.25
+        hp_label.text = "ВЫВЕДЕН ИЗ СТРОЯ"
+
+    worker_data[key] = data
+
+
+func _damage_player(amount: float) -> void:
+    if player_health <= 0.0:
+        return
+
+    player_health = maxf(0.0, player_health - amount)
+    if health_label != null:
+        health_label.text = "ЗДОРОВЬЕ %d / 100" % int(player_health)
+    if health_bar != null:
+        health_bar.value = player_health
+    if player_health <= 0.0 and status_label != null:
+        status_label.text = "ИГРОК ВЫВЕДЕН ИЗ СТРОЯ — ПЕРЕЗАПУСТИ УРОВЕНЬ"
 
 
 func _reload_weapon() -> void:

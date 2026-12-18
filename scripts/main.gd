@@ -76,14 +76,22 @@ var worker_model_request: HTTPRequest
 
 func _ready() -> void:
     randomize()
+    # Create the camera and HUD before generating the large procedural level.
+    # This prevents a slow/failing level-generation step from leaving Android
+    # showing only the clear-colour background with no controls.
     _make_environment()
+    _make_player()
+    _make_ui()
+    if status_label != null:
+        status_label.text = "ЗАГРУЗКА ИСПЫТАТЕЛЬНОГО ПОЛИГОНА..."
+    call_deferred("_ensure_scene_camera")
+
     _make_site()
     _make_site_details()
-    _make_player()
     _make_workers()
-    _make_ui()
-    # Reassert the active camera after the procedural scene is created.
-    call_deferred("_ensure_scene_camera")
+
+    if status_label != null:
+        status_label.text = "ИСПЫТАТЕЛЬНЫЙ ПОЛИГОН | СМЕНА ИДЁТ"
     _request_realistic_worker_model()
 
 

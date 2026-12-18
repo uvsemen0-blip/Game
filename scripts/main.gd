@@ -95,8 +95,6 @@ func _ensure_scene_camera() -> void:
     camera.far = 500.0
     camera.current = true
     camera.make_current()
-    if get_viewport() != null:
-        get_viewport().render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
 
 func _cycle_weapon() -> void:

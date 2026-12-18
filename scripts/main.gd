@@ -426,7 +426,7 @@ func _clear_alarm() -> void:
 
 func _spawn_crate_in_front() -> void:
     if props.size() >= MAX_PROPS:
-        var old := props.pop_front()
+        var old: RigidBody3D = props.pop_front() as RigidBody3D
         if is_instance_valid(old):
             old.queue_free()
 

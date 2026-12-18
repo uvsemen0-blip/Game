@@ -1,62 +1,77 @@
 name: Build Android APK
 
 on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
+workflow_dispatch:
+push:
+branches:
+- main
 
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    container:
-      image: barichello/godot-ci:4.3
+build:
+runs-on: ubuntu-24.04
+container:
+image: barichello/godot-ci:4.3
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+steps:
+  - name: Checkout
+    uses: actions/checkout@v4
 
-      - name: Prepare Godot Android settings
-        run: |
-          mkdir -p /github/home/.config/godot
-          mkdir -p /github/home/.local/share/godot/export_templates
+  - name: Diagnose Android SDK
+    run: |
+      echo "===== JAVA ====="
+      java -version
+      echo "===== ANDROID SDK ====="
+      echo "ANDROID_HOME=$ANDROID_HOME"
+      echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+      ls -la /usr/lib/android-sdk
+      echo "===== BUILD TOOLS ====="
+      ls -la /usr/lib/android-sdk/build-tools || true
+      echo "===== PLATFORMS ====="
+      ls -la /usr/lib/android-sdk/platforms || true
+      echo "===== SDKMANAGER ====="
+      find /usr/lib/android-sdk -name sdkmanager -type f || true
+      echo "===== GODOT SETTINGS ====="
+      cat /root/.config/godot/editor_settings-4.3.tres
 
-          cp /root/.config/godot/editor_settings-4.3.tres /github/home/.config/godot/
-          cp -a /root/.local/share/godot/export_templates/4.3.stable /github/home/.local/share/godot/export_templates/
+  - name: Prepare Godot Android settings
+    run: |
+      mkdir -p /github/home/.config/godot
+      mkdir -p /github/home/.local/share/godot/export_templates
 
-          sed -i 's|^export/android/java_sdk_path = .*|export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"|' /github/home/.config/godot/editor_settings-4.3.tres
+      cp /root/.config/godot/editor_settings-4.3.tres /github/home/.config/godot/
+      cp -a /root/.local/share/godot/export_templates/4.3.stable /github/home/.local/share/godot/export_templates/
 
-          sed -i 's|^export/android/android_sdk_path = .*|export/android/android_sdk_path = "/usr/lib/android-sdk"|' /github/home/.config/godot/editor_settings-4.3.tres
+      sed -i 's|^export/android/java_sdk_path = .*|export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"|' /github/home/.config/godot/editor_settings-4.3.tres
 
-          grep 'export/android/java_sdk_path' /github/home/.config/godot/editor_settings-4.3.tres
-          grep 'export/android/android_sdk_path' /github/home/.config/godot/editor_settings-4.3.tres
+      sed -i 's|^export/android/android_sdk_path = .*|export/android/android_sdk_path = "/usr/lib/android-sdk"|' /github/home/.config/godot/editor_settings-4.3.tres
 
-          test -x /usr/lib/jvm/java-17-openjdk-amd64/bin/java
-          test -x /usr/lib/android-sdk/platform-tools/adb
+      echo "===== FINAL SETTINGS ====="
+      grep 'export/android/' /github/home/.config/godot/editor_settings-4.3.tres
 
-      - name: Validate project
-        run: |
-          godot --headless --path . --editor --quit
+  - name: Validate project
+    run: |
+      godot --headless --path . --editor --quit
 
-      - name: Create Android debug keystore
-        run: |
-          mkdir -p /github/home/.android
-          keytool -genkeypair -v \
-            -keystore /github/home/.android/debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+  - name: Create Android debug keystore
+    run: |
+      mkdir -p /github/home/.android
+      keytool -genkeypair -v \
+        -keystore /github/home/.android/debug.keystore \
+        -storepass android \
+        -alias androiddebugkey \
+        -keypass android \
+        -keyalg RSA -keysize 2048 -validity 10000 \
+        -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Export APK
-        run: |
-          mkdir -p build
-          godot --headless --verbose --path . --export-debug "Android" build/PocketPhysicsSandbox.apk
-          test -s build/PocketPhysicsSandbox.apk
+  - name: Export APK
+    run: |
+      mkdir -p build
+      godot --headless --verbose --path . --export-debug "Android" build/PocketPhysicsSandbox.apk
+      test -s build/PocketPhysicsSandbox.apk
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Pocket-Physics-Sandbox-APK
-          path: build/PocketPhysicsSandbox.apk
+  - name: Upload APK
+    if: success()
+    uses: actions/upload-artifact@v4
+    with:
+      name: Pocket-Physics-Sandbox-APK
+      path: build/PocketPhysicsSandbox.apk

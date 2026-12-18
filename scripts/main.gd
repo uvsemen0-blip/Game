@@ -1119,7 +1119,7 @@ func _animate_worker(data: Dictionary, npc: CharacterBody3D, delta: float) -> vo
         data["phase"] = float(data["phase"]) + delta * (9.0 if moving else 1.5)
         var model_root := data.get("model_root") as Node3D
         if model_root != null:
-            model_root.position.y = sin(float(data["phase"]) * (2.0 if moving else 1.0)) * (0.018 if moving else 0.006)
+            model_root.position.y = -0.875 + sin(float(data["phase"]) * (2.0 if moving else 1.0)) * (0.018 if moving else 0.006)
             model_root.rotation.z = sin(float(data["phase"])) * (0.025 if moving else 0.004)
         npc.rotation.y += float(data["look_direction"]) * delta * 0.25
         return

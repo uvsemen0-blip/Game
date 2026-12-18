@@ -22,6 +22,7 @@ var yaw := 0.0
 var pitch := -0.08
 
 var asphalt_material: StandardMaterial3D
+var npc_ground_query := PhysicsRayQueryParameters3D.new()
 var surface_noise_texture: NoiseTexture2D
 var workers: Array[CharacterBody3D] = []
 var worker_data: Dictionary = {}
@@ -412,6 +413,57 @@ func _make_player() -> void:
     _attach_weapon_model()
 
 
+func _snap_npc_to_ground(npc: CharacterBody3D) -> void:
+    if npc == null or not is_instance_valid(npc):
+        return
+    var from := npc.global_position + Vector3.UP * 1.15
+    var to := npc.global_position - Vector3.UP * 2.5
+    var query := PhysicsRayQueryParameters3D.create(from, to)
+    query.exclude = [npc.get_rid()]
+    query.collision_mask = 1
+    query.collide_with_areas = false
+    query.collide_with_bodies = true
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    if hit.is_empty():
+        return
+    var ground_y: float = (hit["position"] as Vector3).y
+    var capsule_half_height := 0.875
+    var desired_y := ground_y + capsule_half_height + 0.015
+    # Snap only small gaps; do not teleport NPCs through walls or down cliffs.
+    var difference := desired_y - npc.global_position.y
+    if absf(difference) <= 1.1:
+        var p := npc.global_position
+        p.y = desired_y
+        npc.global_position = p
+        npc.velocity.y = -2.0
+
+
+func _add_worker_equipment(npc: CharacterBody3D, uniform_color: Color, index: int, left_arm: Node3D, right_arm: Node3D, left_leg: Node3D, right_leg: Node3D) -> void:
+    var vest_color := Color(0.16, 0.20, 0.19) if index % 2 == 0 else Color(0.23, 0.25, 0.24)
+    _worker_box(npc, "TacticalVest", Vector3(0, 1.20, -0.255), Vector3(0.54, 0.56, 0.16), vest_color)
+    _worker_box(npc, "VestPocket_L", Vector3(-0.17, 1.12, -0.35), Vector3(0.14, 0.18, 0.07), Color(0.28, 0.31, 0.27))
+    _worker_box(npc, "VestPocket_R", Vector3(0.17, 1.12, -0.35), Vector3(0.14, 0.18, 0.07), Color(0.28, 0.31, 0.27))
+    _worker_box(npc, "UtilityBelt", Vector3(0, 0.91, -0.02), Vector3(0.48, 0.10, 0.34), Color(0.12, 0.14, 0.14))
+    _worker_box(npc, "Radio", Vector3(0.29, 1.40, -0.10), Vector3(0.11, 0.20, 0.10), Color(0.07, 0.09, 0.09))
+    _worker_box(npc, "ShoulderPatch", Vector3(-0.32, 1.48, -0.02), Vector3(0.07, 0.16, 0.18), Color(0.82, 0.72, 0.24))
+    _worker_box(npc, "Boot_L", Vector3(-0.14, 0.08, -0.10), Vector3(0.22, 0.16, 0.38), Color(0.10, 0.12, 0.12))
+    _worker_box(npc, "Boot_R", Vector3(0.14, 0.08, -0.10), Vector3(0.22, 0.16, 0.38), Color(0.10, 0.12, 0.12))
+    _worker_box(npc, "HelmetBand", Vector3(0, 1.96, 0), Vector3(0.36, 0.07, 0.34), Color(0.18, 0.22, 0.20))
+    _worker_box(npc, "HelmetLamp", Vector3(0, 2.00, -0.19), Vector3(0.10, 0.08, 0.05), Color(0.78, 0.82, 0.72))
+    _worker_box(npc, "NameBadge", Vector3(0, 1.45, -0.35), Vector3(0.19, 0.07, 0.025), Color(0.82, 0.80, 0.62))
+
+
+func _worker_box(parent: Node3D, node_name: String, local_pos: Vector3, box_size: Vector3, color: Color) -> void:
+    var mesh_instance := MeshInstance3D.new()
+    mesh_instance.name = node_name
+    var box := BoxMesh.new()
+    box.size = box_size
+    mesh_instance.mesh = box
+    mesh_instance.position = local_pos
+    mesh_instance.material_override = _material(color)
+    parent.add_child(mesh_instance)
+
+
 func _make_limb(parent: Node3D, size: Vector3, color: Color) -> MeshInstance3D:
     var mesh := MeshInstance3D.new()
     var capsule := CapsuleMesh.new()
@@ -452,9 +504,12 @@ func _make_workers() -> void:
 func _create_worker(index: int, start: Vector3, uniform_color: Color) -> void:
     var npc := CharacterBody3D.new()
     npc.name = "Worker_%02d" % (index + 1)
-    npc.position = Vector3(start.x, 0.9, start.z)
-    npc.floor_snap_length = 0.55
-    npc.floor_max_angle = deg_to_rad(50.0)
+    npc.position = Vector3(start.x, 0.875, start.z)
+    npc.up_direction = Vector3.UP
+    npc.floor_snap_length = 1.25
+    npc.floor_max_angle = deg_to_rad(55.0)
+    npc.floor_constant_speed = true
+    npc.safe_margin = 0.02
 
     var col := CollisionShape3D.new()
     var cap := CapsuleShape3D.new()
@@ -502,14 +557,16 @@ func _create_worker(index: int, start: Vector3, uniform_color: Color) -> void:
     _make_limb(right_arm, Vector3(0.105, 0.65, 0), uniform_color)
 
     var left_leg := Node3D.new()
-    left_leg.position = Vector3(-0.14, 0.82, 0)
+    left_leg.position = Vector3(-0.14, 0.40, 0)
     npc.add_child(left_leg)
     _make_limb(left_leg, Vector3(0.12, 0.78, 0), Color(0.18, 0.20, 0.22))
 
     var right_leg := Node3D.new()
-    right_leg.position = Vector3(0.14, 0.82, 0)
+    right_leg.position = Vector3(0.14, 0.40, 0)
     npc.add_child(right_leg)
     _make_limb(right_leg, Vector3(0.12, 0.78, 0), Color(0.18, 0.20, 0.22))
+
+    _add_worker_equipment(npc, uniform_color, index, left_arm, right_arm, left_leg, right_leg)
 
     var hp_label := Label3D.new()
     hp_label.text = "100 / 100"
@@ -647,6 +704,9 @@ func _install_realistic_worker_model(bytes: PackedByteArray) -> bool:
             continue
 
         model.name = "RealisticWorkerModel"
+        # Imported character assets are authored with their feet at local Y=0.
+        # NPC collision capsule is centered at its origin, so offset the visual down.
+        model.position.y = -0.875
         var model_key := npc.get_instance_id()
         if worker_data.has(model_key):
             model.scale = Vector3.ONE * float(worker_data[model_key].get("model_scale", 1.0))
@@ -1022,9 +1082,9 @@ func _walk_npc(npc: CharacterBody3D, target: Vector3, speed: float, delta: float
         npc.velocity.y = -0.4
 
     npc.move_and_slide()
-    # Keep the character capsule snapped to the physical ground on slopes and steps.
+    _snap_npc_to_ground(npc)
     if npc.is_on_floor():
-        npc.velocity.y = -0.4
+        npc.velocity.y = -2.0
 
 
 func _animate_worker(data: Dictionary, npc: CharacterBody3D, delta: float) -> void:

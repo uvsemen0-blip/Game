@@ -297,6 +297,13 @@ func _create_worker(index: int, start: Vector3, uniform_color: Color) -> void:
     hp_label.visible = false
     npc.add_child(hp_label)
 
+    _make_worker_hitbox(npc, "head", Vector3(0, 1.78, 0), 0.19, 0.36)
+    _make_worker_hitbox(npc, "torso", Vector3(0, 1.18, 0), 0.30, 0.78)
+    _make_worker_hitbox(npc, "left_arm", Vector3(-0.37, 1.45, 0), 0.12, 0.66)
+    _make_worker_hitbox(npc, "right_arm", Vector3(0.37, 1.45, 0), 0.12, 0.66)
+    _make_worker_hitbox(npc, "left_leg", Vector3(-0.14, 0.55, 0), 0.13, 0.72)
+    _make_worker_hitbox(npc, "right_leg", Vector3(0.14, 0.55, 0), 0.13, 0.72)
+
     add_child(npc)
     workers.append(npc)
 
@@ -313,9 +320,59 @@ func _create_worker(index: int, start: Vector3, uniform_color: Color) -> void:
         "look_time": randf_range(1.0, 3.0),
         "look_direction": 0.0,
         "health": 100.0,
+        "part_health": {"head": 100.0, "torso": 100.0, "left_arm": 100.0, "right_arm": 100.0, "left_leg": 100.0, "right_leg": 100.0},
+        "bleeding": 0.0,
+        "blood_volume": 100.0,
+        "consciousness": 100.0,
+        "pain": 0.0,
+        "fractures": [],
         "downed": false,
         "health_label": hp_label
     }
+
+
+func _make_worker_hitbox(npc: CharacterBody3D, part: String, local_pos: Vector3, radius: float, height: float) -> void:
+    var area := Area3D.new()
+    area.name = "Hitbox_" + part
+    area.position = local_pos
+    area.collision_layer = 4
+    area.collision_mask = 0
+    area.set_meta("body_part", part)
+    var collision := CollisionShape3D.new()
+    var shape: Shape3D
+    if part == "head":
+        var sphere := SphereShape3D.new()
+        sphere.radius = radius
+        shape = sphere
+    else:
+        var capsule := CapsuleShape3D.new()
+        capsule.radius = radius
+        capsule.height = height
+        shape = capsule
+    collision.shape = shape
+    area.add_child(collision)
+    npc.add_child(area)
+
+
+func _tick_injuries(npc: CharacterBody3D, data: Dictionary, delta: float) -> void:
+    var bleeding := float(data.get("bleeding", 0.0))
+    if bleeding > 0.0:
+        data["blood_volume"] = maxf(0.0, float(data.get("blood_volume", 100.0)) - bleeding * delta)
+        data["consciousness"] = maxf(0.0, float(data.get("consciousness", 100.0)) - bleeding * delta * 0.18)
+    var blood := float(data.get("blood_volume", 100.0))
+    var consciousness := float(data.get("consciousness", 100.0))
+    if blood < 65.0:
+        consciousness = maxf(0.0, consciousness - delta * (65.0 - blood) * 0.12)
+        data["consciousness"] = consciousness
+    if consciousness <= 0.0 or blood <= 0.0 or float(data.get("health", 100.0)) <= 0.0:
+        data["downed"] = true
+        data["state"] = "downed"
+        npc.velocity = Vector3.ZERO
+        npc.rotation.x = lerpf(npc.rotation.x, deg_to_rad(82.0), delta * 3.0)
+        npc.position.y = move_toward(npc.position.y, 0.25, delta * 1.5)
+    var hp_label := data.get("health_label") as Label3D
+    if hp_label != null:
+        hp_label.text = "HP %d | КРОВЬ %d%%" % [int(data.get("health", 100.0)), int(blood)]
 
 
 func _random_waypoint(origin: Vector3) -> Vector3:
@@ -511,7 +568,9 @@ func _update_workers(delta: float) -> void:
 
         var key := npc.get_instance_id()
         var data: Dictionary = worker_data[key]
+        _tick_injuries(npc, data, delta)
         if bool(data.get("downed", false)):
+            worker_data[key] = data
             continue
         var distance := npc.global_position.distance_to(player.global_position)
         var state: String = data["state"]
@@ -543,9 +602,11 @@ func _update_workers(delta: float) -> void:
                 data["wait"] = randf_range(2.0, 5.0)
                 target = data["target"]
 
-            _walk_npc(npc, target, NPC_SPEED, delta, data)
+            var leg_penalty := 0.55 if data.get("fractures", []).has("left_leg") or data.get("fractures", []).has("right_leg") else 1.0
+            _walk_npc(npc, target, NPC_SPEED * leg_penalty, delta, data)
         else:
-            _walk_npc(npc, data["target"], NPC_SPEED * 1.55, delta, data)
+            var leg_penalty := 0.55 if data.get("fractures", []).has("left_leg") or data.get("fractures", []).has("right_leg") else 1.0
+            _walk_npc(npc, data["target"], NPC_SPEED * 1.55 * leg_penalty, delta, data)
 
             if npc.global_position.distance_to(data["target"]) < 1.2:
                 npc.velocity.x = 0.0
@@ -741,11 +802,16 @@ func _perform_shot_raycast() -> void:
         camera.global_position + -camera.global_basis.z * 100.0
     )
     query.exclude = [player.get_rid()]
+    query.collision_mask = 5
+    query.collide_with_areas = true
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
     if hit.is_empty():
         return
 
-    var npc := hit.get("collider") as CharacterBody3D
+    var collider := hit.get("collider") as Node
+    if collider == null:
+        return
+    var npc := collider.get_parent() as CharacterBody3D
     if npc == null or not workers.has(npc):
         return
 
@@ -754,29 +820,54 @@ func _perform_shot_raycast() -> void:
     if bool(data.get("downed", false)):
         return
 
-    var hit_position: Vector3 = hit.get("position", npc.global_position)
-    var local_y := npc.to_local(hit_position).y
-    var damage := 34.0
-    if local_y > 1.55:
-        damage = 70.0
-    elif local_y < 0.65:
+    var part := str(collider.get_meta("body_part", "torso"))
+    var damage := 28.0
+    if part == "head":
+        damage = 55.0
+    elif part == "torso":
+        damage = 34.0
+    elif part.ends_with("leg"):
+        damage = 22.0
+    else:
         damage = 18.0
 
-    data["health"] = maxf(0.0, float(data["health"]) - damage)
-    var hp_label := data["health_label"] as Label3D
-    hp_label.text = "%d / 100" % int(data["health"])
-    hp_label.visible = true
+    var parts: Dictionary = data.get("part_health", {})
+    parts[part] = maxf(0.0, float(parts.get(part, 100.0)) - damage)
+    data["part_health"] = parts
+    data["health"] = maxf(0.0, float(data.get("health", 100.0)) - damage * 0.65)
+    data["pain"] = minf(100.0, float(data.get("pain", 0.0)) + damage * 0.8)
 
-    if float(data["health"]) <= 0.0:
+    var bleed_rate := 0.0
+    if part == "head" or part == "torso":
+        bleed_rate = 1.8
+    else:
+        bleed_rate = 0.8
+    data["bleeding"] = minf(12.0, float(data.get("bleeding", 0.0)) + bleed_rate)
+
+    if part.ends_with("arm") or part.ends_with("leg"):
+        var fractures: Array = data.get("fractures", [])
+        if not fractures.has(part):
+            fractures.append(part)
+        data["fractures"] = fractures
+
+    if part == "head":
+        data["consciousness"] = maxf(0.0, float(data.get("consciousness", 100.0)) - 42.0)
+    elif part == "torso":
+        data["consciousness"] = maxf(0.0, float(data.get("consciousness", 100.0)) - 12.0)
+
+    var hp_label := data.get("health_label") as Label3D
+    if hp_label != null:
+        hp_label.visible = true
+        hp_label.text = "HP %d | КРОВЬ %d%%" % [int(data["health"]), int(data["blood_volume"])]
+
+    if float(data["health"]) <= 0.0 or float(data["consciousness"]) <= 0.0:
         data["downed"] = true
         data["state"] = "downed"
         npc.velocity = Vector3.ZERO
         npc.rotation.x = deg_to_rad(82.0)
         npc.position.y = 0.25
-        hp_label.text = "ВЫВЕДЕН ИЗ СТРОЯ"
 
     worker_data[key] = data
-
 
 func _damage_player(amount: float) -> void:
     if player_health <= 0.0:

@@ -8,6 +8,7 @@ const WALK_SPEED := 4.8
 const LOOK_SENS := 0.004
 const NPC_SPEED := 1.8
 const MAX_PROPS := 28
+const WORKER_MODEL_URL := "https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb"
 
 var player: CharacterBody3D
 var camera: Camera3D
@@ -55,6 +56,7 @@ var player_blood := 100.0
 var player_pain := 0.0
 var player_fractures: Array[String] = []
 var medkits := 3
+var worker_model_request: HTTPRequest
 
 
 
@@ -65,6 +67,7 @@ func _ready() -> void:
     _make_player()
     _make_workers()
     _make_ui()
+    _request_realistic_worker_model()
 
 
 func _material(color: Color) -> StandardMaterial3D:
@@ -365,6 +368,82 @@ func _make_worker_hitbox(npc: CharacterBody3D, part: String, local_pos: Vector3,
     collision.shape = shape
     area.add_child(collision)
     npc.add_child(area)
+
+
+
+func _request_realistic_worker_model() -> void:
+    if workers.is_empty():
+        return
+
+    var cache_path := "user://worker_model.glb"
+    if FileAccess.file_exists(cache_path):
+        var cached_bytes := FileAccess.get_file_as_bytes(cache_path)
+        if not cached_bytes.is_empty() and _install_realistic_worker_model(cached_bytes):
+            return
+
+    worker_model_request = HTTPRequest.new()
+    worker_model_request.timeout = 60.0
+    add_child(worker_model_request)
+    worker_model_request.request_completed.connect(_on_worker_model_request_completed)
+    var request_error := worker_model_request.request(WORKER_MODEL_URL)
+    if request_error != OK:
+        worker_model_request.queue_free()
+        worker_model_request = null
+
+
+func _on_worker_model_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+    if result != HTTPRequest.RESULT_SUCCESS or response_code != 200 or body.is_empty():
+        if status_label != null:
+            status_label.text = "ПОЛИГОН | 3D-модель NPC недоступна, используется резервная"
+        return
+
+    var file := FileAccess.open("user://worker_model.glb", FileAccess.WRITE)
+    if file != null:
+        file.store_buffer(body)
+        file.close()
+
+    if not _install_realistic_worker_model(body) and status_label != null:
+        status_label.text = "ПОЛИГОН | ошибка импорта модели NPC"
+
+
+func _install_realistic_worker_model(bytes: PackedByteArray) -> bool:
+    if workers.is_empty():
+        return false
+
+    var document := GLTFDocument.new()
+    var state := GLTFState.new()
+    var parse_error := document.append_from_buffer(bytes, "", state)
+    if parse_error != OK:
+        return false
+
+    var model := document.generate_scene(state)
+    if model == null:
+        return false
+
+    var npc := workers[0]
+    model.name = "RealisticWorkerModel"
+    npc.add_child(model)
+
+    for child in npc.get_children():
+        if child is MeshInstance3D:
+            child.visible = false
+        elif child.name in ["left_arm", "right_arm", "left_leg", "right_leg"]:
+            child.visible = false
+
+    var animation_nodes := model.find_children("*", "AnimationPlayer", true, false)
+    var animation_player: AnimationPlayer = null
+    if not animation_nodes.is_empty():
+        animation_player = animation_nodes[0] as AnimationPlayer
+
+    var key := npc.get_instance_id()
+    if worker_data.has(key):
+        var data: Dictionary = worker_data[key]
+        data["animation_player"] = animation_player
+        worker_data[key] = data
+
+    if status_label != null:
+        status_label.text = "ПОЛИГОН | реалистичная модель NPC загружена"
+    return true
 
 
 func _tick_injuries(npc: CharacterBody3D, data: Dictionary, delta: float) -> void:
@@ -690,6 +769,28 @@ func _walk_npc(npc: CharacterBody3D, target: Vector3, speed: float, delta: float
 
 func _animate_worker(data: Dictionary, npc: CharacterBody3D, delta: float) -> void:
     var moving := Vector2(npc.velocity.x, npc.velocity.z).length() > 0.25
+    var imported_animation := data.get("animation_player") as AnimationPlayer
+    if imported_animation != null:
+        var wanted := ""
+        var wanted_key := "run" if moving and data["state"] == "evacuate" else "walk"
+        if not moving:
+            wanted_key = "idle"
+        for clip_name in imported_animation.get_animation_list():
+            var normalized := clip_name.to_lower()
+            if normalized.contains(wanted_key):
+                wanted = clip_name
+                break
+        if wanted != "":
+            if imported_animation.current_animation != wanted:
+                var clip := imported_animation.get_animation(wanted)
+                clip.loop_mode = Animation.LOOP_LINEAR
+                imported_animation.play(wanted)
+        elif not moving and imported_animation.is_playing():
+            imported_animation.stop()
+        data["phase"] = float(data["phase"]) + delta
+        npc.rotation.y += float(data["look_direction"]) * delta * 0.25
+        return
+
     var phase := float(data["phase"])
 
     if moving:

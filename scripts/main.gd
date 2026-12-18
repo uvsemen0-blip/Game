@@ -1166,24 +1166,65 @@ func _set_aiming(enabled: bool) -> void:
     is_aiming = enabled
 
 
+func _weapon_box(parent: Node3D, part_name: String, local_pos: Vector3, dimensions: Vector3, tint: Color) -> void:
+    var part := MeshInstance3D.new()
+    part.name = part_name
+    var shape := BoxMesh.new()
+    shape.size = dimensions
+    part.mesh = shape
+    part.material_override = _material(tint)
+    part.position = local_pos
+    parent.add_child(part)
+
+
+func _weapon_cylinder(parent: Node3D, part_name: String, local_pos: Vector3, radius: float, length: float, tint: Color) -> void:
+    var part := MeshInstance3D.new()
+    part.name = part_name
+    var shape := CylinderMesh.new()
+    shape.top_radius = radius
+    shape.bottom_radius = radius
+    shape.height = length
+    shape.radial_segments = 16
+    part.mesh = shape
+    part.material_override = _material(tint)
+    part.position = local_pos
+    part.rotation.x = PI * 0.5
+    parent.add_child(part)
+
+
 func _attach_weapon_model() -> void:
-    var model_path := "res://models/ar-15.glb"
-    if not ResourceLoader.exists(model_path):
-        push_warning("Weapon model not found: " + model_path)
-        return
-
-    var packed := load(model_path) as PackedScene
-    if packed == null:
-        push_warning("Weapon model could not be loaded as a scene.")
-        return
-
+    # Original procedural first-person rifle. No external GLB is loaded.
     weapon_holder = Node3D.new()
-    weapon_holder.name = "WeaponHolder"
+    weapon_holder.name = "Original_AR15_Visual"
     weapon_holder.position = weapon_rest_position
     camera.add_child(weapon_holder)
 
-    var weapon := packed.instantiate()
-    weapon.name = "AR15_Model"
-    weapon.scale = Vector3.ONE * 0.12
-    weapon.rotation_degrees = Vector3(0, 180, 0)
-    weapon_holder.add_child(weapon)
+    var receiver := Color(0.105, 0.12, 0.13)
+    var polymer := Color(0.075, 0.085, 0.08)
+    var metal := Color(0.24, 0.26, 0.25)
+    var sight_glass := Color(0.18, 0.34, 0.31)
+
+    _weapon_box(weapon_holder, "UpperReceiver", Vector3(0, 0, -0.28), Vector3(0.17, 0.15, 0.42), receiver)
+    _weapon_box(weapon_holder, "LowerReceiver", Vector3(0, -0.105, -0.25), Vector3(0.16, 0.12, 0.34), metal)
+    _weapon_box(weapon_holder, "Handguard", Vector3(0, 0.005, -0.58), Vector3(0.19, 0.17, 0.43), polymer)
+    _weapon_box(weapon_holder, "StockTube", Vector3(0, 0.015, 0.055), Vector3(0.095, 0.095, 0.25), metal)
+    _weapon_box(weapon_holder, "ShoulderStock", Vector3(0, 0.015, 0.22), Vector3(0.14, 0.22, 0.25), polymer)
+    _weapon_box(weapon_holder, "StockPad", Vector3(0, 0.015, 0.35), Vector3(0.15, 0.23, 0.035), metal)
+    _weapon_box(weapon_holder, "PistolGrip", Vector3(0, -0.245, -0.18), Vector3(0.105, 0.27, 0.13), polymer)
+    _weapon_box(weapon_holder, "Magazine", Vector3(0, -0.29, -0.39), Vector3(0.12, 0.34, 0.17), metal)
+    _weapon_box(weapon_holder, "MagazineBase", Vector3(0, -0.465, -0.39), Vector3(0.13, 0.035, 0.18), polymer)
+    _weapon_cylinder(weapon_holder, "Barrel", Vector3(0, 0.015, -0.91), 0.027, 0.55, metal)
+    _weapon_cylinder(weapon_holder, "Muzzle", Vector3(0, 0.015, -1.19), 0.038, 0.075, receiver)
+    _weapon_box(weapon_holder, "TopRail", Vector3(0, 0.105, -0.43), Vector3(0.075, 0.025, 0.66), metal)
+    _weapon_box(weapon_holder, "FrontSight", Vector3(0, 0.17, -0.77), Vector3(0.035, 0.12, 0.045), metal)
+    _weapon_box(weapon_holder, "RearSight", Vector3(0, 0.17, -0.12), Vector3(0.09, 0.08, 0.055), metal)
+    _weapon_box(weapon_holder, "OpticBody", Vector3(0, 0.205, -0.29), Vector3(0.12, 0.12, 0.16), receiver)
+    _weapon_box(weapon_holder, "OpticLens", Vector3(0, 0.207, -0.205), Vector3(0.085, 0.075, 0.012), sight_glass)
+    _weapon_box(weapon_holder, "ChargingHandle", Vector3(0, 0.105, -0.08), Vector3(0.12, 0.025, 0.08), metal)
+    _weapon_box(weapon_holder, "TriggerGuard", Vector3(0, -0.19, -0.29), Vector3(0.09, 0.035, 0.12), metal)
+
+    # Small side details make the silhouette read clearly at phone resolution.
+    _weapon_box(weapon_holder, "BoltCatch", Vector3(0.091, -0.015, -0.22), Vector3(0.018, 0.075, 0.09), metal)
+    _weapon_box(weapon_holder, "Selector", Vector3(0.092, -0.075, -0.14), Vector3(0.025, 0.025, 0.075), metal)
+    _weapon_box(weapon_holder, "HandguardRailLeft", Vector3(-0.102, 0.005, -0.58), Vector3(0.025, 0.07, 0.37), metal)
+    _weapon_box(weapon_holder, "HandguardRailRight", Vector3(0.102, 0.005, -0.58), Vector3(0.025, 0.07, 0.37), metal)

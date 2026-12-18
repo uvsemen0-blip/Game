@@ -426,7 +426,8 @@ func _snap_npc_to_ground(npc: CharacterBody3D) -> void:
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
     if hit.is_empty():
         return
-    var ground_y: float = (hit["position"] as Vector3).y
+    var ground_point: Vector3 = hit["position"]
+    var ground_y: float = ground_point.y
     var capsule_half_height := 0.875
     var desired_y := ground_y + capsule_half_height + 0.015
     # Snap only small gaps; do not teleport NPCs through walls or down cliffs.
@@ -439,18 +440,21 @@ func _snap_npc_to_ground(npc: CharacterBody3D) -> void:
 
 
 func _add_worker_equipment(npc: CharacterBody3D, uniform_color: Color, index: int, left_arm: Node3D, right_arm: Node3D, left_leg: Node3D, right_leg: Node3D) -> void:
+    var gear := Node3D.new()
+    gear.name = "WorkerEquipment"
+    npc.add_child(gear)
     var vest_color := Color(0.16, 0.20, 0.19) if index % 2 == 0 else Color(0.23, 0.25, 0.24)
-    _worker_box(npc, "TacticalVest", Vector3(0, 1.20, -0.255), Vector3(0.54, 0.56, 0.16), vest_color)
-    _worker_box(npc, "VestPocket_L", Vector3(-0.17, 1.12, -0.35), Vector3(0.14, 0.18, 0.07), Color(0.28, 0.31, 0.27))
-    _worker_box(npc, "VestPocket_R", Vector3(0.17, 1.12, -0.35), Vector3(0.14, 0.18, 0.07), Color(0.28, 0.31, 0.27))
-    _worker_box(npc, "UtilityBelt", Vector3(0, 0.91, -0.02), Vector3(0.48, 0.10, 0.34), Color(0.12, 0.14, 0.14))
-    _worker_box(npc, "Radio", Vector3(0.29, 1.40, -0.10), Vector3(0.11, 0.20, 0.10), Color(0.07, 0.09, 0.09))
-    _worker_box(npc, "ShoulderPatch", Vector3(-0.32, 1.48, -0.02), Vector3(0.07, 0.16, 0.18), Color(0.82, 0.72, 0.24))
-    _worker_box(npc, "Boot_L", Vector3(-0.14, 0.08, -0.10), Vector3(0.22, 0.16, 0.38), Color(0.10, 0.12, 0.12))
-    _worker_box(npc, "Boot_R", Vector3(0.14, 0.08, -0.10), Vector3(0.22, 0.16, 0.38), Color(0.10, 0.12, 0.12))
-    _worker_box(npc, "HelmetBand", Vector3(0, 1.96, 0), Vector3(0.36, 0.07, 0.34), Color(0.18, 0.22, 0.20))
-    _worker_box(npc, "HelmetLamp", Vector3(0, 2.00, -0.19), Vector3(0.10, 0.08, 0.05), Color(0.78, 0.82, 0.72))
-    _worker_box(npc, "NameBadge", Vector3(0, 1.45, -0.35), Vector3(0.19, 0.07, 0.025), Color(0.82, 0.80, 0.62))
+    _worker_box(gear, "TacticalVest", Vector3(0, 1.20, -0.255), Vector3(0.54, 0.56, 0.16), vest_color)
+    _worker_box(gear, "VestPocket_L", Vector3(-0.17, 1.12, -0.35), Vector3(0.14, 0.18, 0.07), Color(0.28, 0.31, 0.27))
+    _worker_box(gear, "VestPocket_R", Vector3(0.17, 1.12, -0.35), Vector3(0.14, 0.18, 0.07), Color(0.28, 0.31, 0.27))
+    _worker_box(gear, "UtilityBelt", Vector3(0, 0.91, -0.02), Vector3(0.48, 0.10, 0.34), Color(0.12, 0.14, 0.14))
+    _worker_box(gear, "Radio", Vector3(0.29, 1.40, -0.10), Vector3(0.11, 0.20, 0.10), Color(0.07, 0.09, 0.09))
+    _worker_box(gear, "ShoulderPatch", Vector3(-0.32, 1.48, -0.02), Vector3(0.07, 0.16, 0.18), Color(0.82, 0.72, 0.24))
+    _worker_box(gear, "Boot_L", Vector3(-0.14, 0.08, -0.10), Vector3(0.22, 0.16, 0.38), Color(0.10, 0.12, 0.12))
+    _worker_box(gear, "Boot_R", Vector3(0.14, 0.08, -0.10), Vector3(0.22, 0.16, 0.38), Color(0.10, 0.12, 0.12))
+    _worker_box(gear, "HelmetBand", Vector3(0, 1.96, 0), Vector3(0.36, 0.07, 0.34), Color(0.18, 0.22, 0.20))
+    _worker_box(gear, "HelmetLamp", Vector3(0, 2.00, -0.19), Vector3(0.10, 0.08, 0.05), Color(0.78, 0.82, 0.72))
+    _worker_box(gear, "NameBadge", Vector3(0, 1.45, -0.35), Vector3(0.19, 0.07, 0.025), Color(0.82, 0.80, 0.62))
 
 
 func _worker_box(parent: Node3D, node_name: String, local_pos: Vector3, box_size: Vector3, color: Color) -> void:

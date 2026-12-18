@@ -602,11 +602,11 @@ func _update_workers(delta: float) -> void:
                 data["wait"] = randf_range(2.0, 5.0)
                 target = data["target"]
 
-            var leg_penalty := 0.55 if data.get("fractures", []).has("left_leg") or data.get("fractures", []).has("right_leg") else 1.0
-            _walk_npc(npc, target, NPC_SPEED * leg_penalty, delta, data)
+            var work_leg_penalty := 0.55 if data.get("fractures", []).has("left_leg") or data.get("fractures", []).has("right_leg") else 1.0
+            _walk_npc(npc, target, NPC_SPEED * work_leg_penalty, delta, data)
         else:
-            var leg_penalty := 0.55 if data.get("fractures", []).has("left_leg") or data.get("fractures", []).has("right_leg") else 1.0
-            _walk_npc(npc, data["target"], NPC_SPEED * 1.55 * leg_penalty, delta, data)
+            var evacuate_leg_penalty := 0.55 if data.get("fractures", []).has("left_leg") or data.get("fractures", []).has("right_leg") else 1.0
+            _walk_npc(npc, data["target"], NPC_SPEED * 1.55 * evacuate_leg_penalty, delta, data)
 
             if npc.global_position.distance_to(data["target"]) < 1.2:
                 npc.velocity.x = 0.0
@@ -811,7 +811,9 @@ func _perform_shot_raycast() -> void:
     var collider := hit.get("collider") as Node
     if collider == null:
         return
-    var npc := collider.get_parent() as CharacterBody3D
+    var npc := collider as CharacterBody3D
+    if npc == null:
+        npc = collider.get_parent() as CharacterBody3D
     if npc == null or not workers.has(npc):
         return
 

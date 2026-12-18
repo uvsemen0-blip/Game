@@ -17,20 +17,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Godot
+      - name: Prepare Godot Android settings
         run: |
-          mkdir -p ~/.local/share/godot/export_templates/
-          mkdir -p ~/.config/
-          mv /root/.config/godot ~/.config/godot
-          mv /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/4.3.stable
+          mkdir -p /github/home/.config/godot
+          mkdir -p /github/home/.local/share/godot/export_templates
+          cp /root/.config/godot/editor_settings-4.3.tres /github/home/.config/godot/
+          cp -a /root/.local/share/godot/export_templates/4.3.stable /github/home/.local/share/godot/export_templates/
+
+      - name: Validate project
+        run: |
+          godot --headless --path . --editor --quit
 
       - name: Export APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/game.apk
+          godot --headless --verbose --path . --export-debug "Android" build/PocketPhysicsSandbox.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Pocket-Physics-Sandbox-APK
-          path: build/game.apk
+          path: build/PocketPhysicsSandbox.apk

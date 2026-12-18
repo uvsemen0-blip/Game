@@ -48,6 +48,7 @@ var reserve_ammo := 500
 var weapon_index := 0
 var weapon_mag_capacity := 30
 var weapon_damage_scale := 1.0
+var target_hits := 0
 var weapon_names := ["AR-15", "PDW-9", "ПОМПОВЫЙ ДРОБОВИК", "DMR-7.62"]
 var is_reloading := false
 var reload_time := 0.0
@@ -131,13 +132,7 @@ func _make_site_details() -> void:
 
 func _make_range_target(pos: Vector3, index: int) -> void:
     _static_box("TargetStand_%02d" % index, pos + Vector3(0, 0.8, 0), Vector3(0.12, 1.6, 0.12), Color(0.20, 0.22, 0.22))
-    var target := MeshInstance3D.new()
-    var panel := BoxMesh.new()
-    panel.size = Vector3(1.1, 1.45, 0.10)
-    target.mesh = panel
-    target.position = pos + Vector3(0, 1.75, 0)
-    target.material_override = _material(Color(0.62, 0.59, 0.48))
-    add_child(target)
+    _static_box("TargetPanel_%02d" % index, pos + Vector3(0, 1.75, 0), Vector3(1.1, 1.45, 0.10), Color(0.62, 0.59, 0.48))
     var center := MeshInstance3D.new()
     var disc := CylinderMesh.new()
     disc.top_radius = 0.22
@@ -1166,6 +1161,11 @@ func _perform_shot_raycast() -> void:
 
     var collider := hit.get("collider") as Node
     if collider == null:
+        return
+    if collider is StaticBody3D and str(collider.name).begins_with("TargetPanel_"):
+        target_hits += 1
+        status_label.text = "ПОЛИГОН | ПОПАДАНИЙ ПО МИШЕНЯМ: %d" % target_hits
+        _spawn_hit_effect(hit.get("position", Vector3.ZERO), hit.get("normal", Vector3.UP))
         return
     var npc := collider as CharacterBody3D
     if npc == null:

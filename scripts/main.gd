@@ -394,8 +394,12 @@ func _make_hud() -> void:
     hud.grab_pressed.connect(_grab_or_release)
     hud.punch_pressed.connect(_punch)
     hud.release_pressed.connect(_release_mob)
-    hud.jump_pressed.connect(func(): if player.is_on_floor(): player.velocity.y = 7.0)
+    hud.jump_pressed.connect(_jump_player)
 
 func _set_status(message: String) -> void:
     if hud and hud.has_method("set_status"):
         hud.set_status(message)
+
+func _jump_player() -> void:
+    if player and player.is_on_floor():
+        player.velocity.y = 7.0

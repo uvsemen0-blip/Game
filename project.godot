@@ -4,10 +4,10 @@ config_version=5
 
 [application]
 
-config/name="Pocket Physics Sandbox"
+config/name="Steve: Third Hand"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
-config/description="Lightweight mobile-first 3D physics sandbox prototype"
+config/description="Blocky first-person sandbox with Steve, animals, villagers and a third hand"
 
 [display]
 
